@@ -23,6 +23,7 @@ if ($running) { Start-Sleep -Seconds 1 }
 
 New-Item -ItemType Directory -Force -Path $Dest | Out-Null
 foreach ($f in $files) { Copy-Item -Path (Join-Path $Src $f) -Destination (Join-Path $Dest $f) -Force }
+if (Test-Path (Join-Path $Src 'NetCoffee.ico')) { Copy-Item (Join-Path $Src 'NetCoffee.ico') (Join-Path $Dest 'NetCoffee.ico') -Force }
 
 # one-time import from the old NetWidget folder
 $old = Join-Path $env:LOCALAPPDATA 'NetWidget'
@@ -41,6 +42,8 @@ if ((Test-Path (Join-Path $Src 'config.json')) -and -not (Test-Path (Join-Path $
 }
 
 $vbs = Join-Path $Dest 'Start-NetCoffee.vbs'
+$ico = Join-Path $Dest 'NetCoffee.ico'
+$iconLoc = if (Test-Path $ico) { "$ico,0" } else { '%SystemRoot%\System32\netcenter.dll,0' }
 $ws  = New-Object -ComObject WScript.Shell
 function New-Lnk([string]$path, [string]$desc) {
     $lnk = $ws.CreateShortcut($path)
@@ -48,7 +51,7 @@ function New-Lnk([string]$path, [string]$desc) {
     $lnk.Arguments        = '"' + $vbs + '"'
     $lnk.WorkingDirectory = $Dest
     $lnk.Description      = $desc
-    $lnk.IconLocation     = '%SystemRoot%\System32\netcenter.dll,0'
+    $lnk.IconLocation     = $iconLoc
     $lnk.Save()
 }
 $startupLnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'NetCoffee.lnk'

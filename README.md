@@ -118,6 +118,7 @@ app/                  C# WPF edition
   src/                Program, MainWindow (card), HistoryWindow, SettingsWindow, NetCore, LogReader, Config, Setup
   xaml/               card, settings and history layouts (embedded as resources)
   build.ps1           builds dist/NetCoffee.exe with the in-box csc.exe
+  make-icon.ps1       draws app.ico (coffee cup + wifi steam, 16-256 px) used by the exe, shortcut, title bar and tray
   NetCoffee.csproj    optional, for Visual Studio / dotnet build
 NetCoffee.ps1         PowerShell edition: UI, tray icon, scheduling, settings
 NetCoffee.Core.ps1    PowerShell edition: ping, reachability, download, upload, ISP lookup, CSV log

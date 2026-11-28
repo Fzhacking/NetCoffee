@@ -148,17 +148,27 @@ namespace NetCoffee
 
             icons = new Dictionary<string, Drawing.Icon>
             {
-                { "Online", DotIcon(Drawing.Color.FromArgb(61, 220, 132)) },
-                { "Limited", DotIcon(Drawing.Color.FromArgb(255, 181, 71)) },
-                { "Offline", DotIcon(Drawing.Color.FromArgb(255, 92, 92)) },
-                { "Unknown", DotIcon(Drawing.Color.FromArgb(136, 153, 166)) }
+                { "Online", TrayIcon(Drawing.Color.FromArgb(61, 220, 132)) },
+                { "Limited", TrayIcon(Drawing.Color.FromArgb(255, 181, 71)) },
+                { "Offline", TrayIcon(Drawing.Color.FromArgb(255, 92, 92)) },
+                { "Unknown", TrayIcon(Drawing.Color.FromArgb(136, 153, 166)) }
             };
             try
             {
-                var exeIcon = Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
-                if (exeIcon != null)
-                    Icon = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(exeIcon.Handle, Int32Rect.Empty,
-                        System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
+                // multi-size ICO embedded at build time: WPF picks the right frame for the title bar, taskbar and Alt-Tab
+                using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("NetCoffee.app.ico"))
+                {
+                    if (s != null)
+                        Icon = System.Windows.Media.Imaging.BitmapFrame.Create(s, System.Windows.Media.Imaging.BitmapCreateOptions.None,
+                            System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+                }
+                if (Icon == null)
+                {
+                    var exeIcon = Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
+                    if (exeIcon != null)
+                        Icon = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(exeIcon.Handle, Int32Rect.Empty,
+                            System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
+                }
             }
             catch { }
 
@@ -543,6 +553,32 @@ namespace NetCoffee
         }
 
         // ------------------------------------------------------------------ tray + menus
+        /// <summary>Tray icon: the 16 px coffee cup from the embedded ICO with a status dot in the corner.</summary>
+        static Drawing.Icon TrayIcon(Drawing.Color color)
+        {
+            try
+            {
+                using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("NetCoffee.app.ico"))
+                {
+                    if (s == null) return DotIcon(color);
+                    using (var cup = new Drawing.Icon(s, 16, 16))
+                    {
+                        var bmp = new Drawing.Bitmap(16, 16);
+                        using (var g = Drawing.Graphics.FromImage(bmp))
+                        {
+                            g.SmoothingMode = Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                            g.Clear(Drawing.Color.Transparent);
+                            g.DrawIcon(cup, new Drawing.Rectangle(0, 0, 16, 16));
+                            using (var ring = new Drawing.SolidBrush(Drawing.Color.FromArgb(17, 21, 26))) g.FillEllipse(ring, 8, 8, 8, 8);
+                            using (var b = new Drawing.SolidBrush(color)) g.FillEllipse(b, 9, 9, 6, 6);
+                        }
+                        return Drawing.Icon.FromHandle(bmp.GetHicon());
+                    }
+                }
+            }
+            catch { return DotIcon(color); }
+        }
+
         static Drawing.Icon DotIcon(Drawing.Color color)
         {
             var bmp = new Drawing.Bitmap(16, 16);

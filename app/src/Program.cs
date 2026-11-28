@@ -10,8 +10,8 @@ using System.Windows;
 [assembly: AssemblyDescription("Always-on internet connection and speed monitor with history, for the Windows desktop")]
 [assembly: AssemblyProduct("NetCoffee")]
 [assembly: AssemblyCopyright("MIT License")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.1.1.0")]
+[assembly: AssemblyFileVersion("1.1.1.0")]
 [assembly: ComVisible(false)]
 
 namespace NetCoffee

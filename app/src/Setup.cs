@@ -17,6 +17,10 @@ namespace NetCoffee
         public static string CurrentExe { get { return Assembly.GetExecutingAssembly().Location; } }
         public static string InstalledExe { get { return Path.Combine(Config.DataDir, "NetCoffee.exe"); } }
         public static bool IsInstalledCopy { get { return string.Equals(CurrentExe, InstalledExe, StringComparison.OrdinalIgnoreCase); } }
+        /// <summary>Icon file next to the installed exe, written from the embedded resource so the Desktop
+        /// shortcut keeps its icon even if the exe is replaced or moved.</summary>
+        public static string InstalledIcon { get { return Path.Combine(Config.DataDir, "NetCoffee.ico"); } }
+
         public static string DesktopShortcut
         {
             get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "NetCoffee.lnk"); }
@@ -63,6 +67,24 @@ namespace NetCoffee
             catch { }
         }
 
+        /// <summary>Extracts the app icon to the data folder (if missing or stale). Returns its path, or null.</summary>
+        public static string WriteIcon()
+        {
+            try
+            {
+                using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("NetCoffee.app.ico"))
+                {
+                    if (s == null) return null;
+                    Directory.CreateDirectory(Config.DataDir);
+                    var fi = new FileInfo(InstalledIcon);
+                    if (!fi.Exists || fi.Length != s.Length)
+                        using (var f = File.Create(InstalledIcon)) s.CopyTo(f);
+                    return InstalledIcon;
+                }
+            }
+            catch { return null; }
+        }
+
         static void CreateShortcut(string lnkPath, string target, string args, string description)
         {
             var t = Type.GetTypeFromProgID("WScript.Shell");
@@ -71,7 +93,8 @@ namespace NetCoffee
             lnk.TargetPath = target;
             lnk.Arguments = args;
             lnk.WorkingDirectory = Path.GetDirectoryName(target);
-            lnk.IconLocation = target + ",0";
+            string ico = WriteIcon();
+            lnk.IconLocation = (ico ?? target) + ",0";
             lnk.Description = description;
             lnk.Save();
         }
