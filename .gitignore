@@ -1,0 +1,16 @@
+# build output (the release zip/exe is attached to GitHub Releases instead)
+app/dist/
+app/bin/
+app/obj/
+
+# per-machine data: never commit settings or logs (the log contains your public IP)
+config.json
+netwidget-log.csv
+*.csv
+
+# editors / OS
+.vs/
+*.user
+*.suo
+Thumbs.db
+desktop.ini
