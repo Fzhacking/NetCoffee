@@ -11,7 +11,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 
-namespace NetWidget
+namespace NetCoffee
 {
     public class ConnResult
     {
@@ -32,6 +32,16 @@ namespace NetWidget
     public class MetaInfo
     {
         public string Ip, Isp, City, Country;
+        public string Location
+        {
+            get
+            {
+                var parts = new List<string>();
+                if (!string.IsNullOrEmpty(City)) parts.Add(City);
+                if (!string.IsNullOrEmpty(Country)) parts.Add(Country);
+                return string.Join(", ", parts);
+            }
+        }
     }
 
     class RateLimitedException : Exception
@@ -39,7 +49,7 @@ namespace NetWidget
         public RateLimitedException() : base("RATE_LIMITED") { }
     }
 
-    /// <summary>Network measurements. Mirrors NetWidget.Core.ps1.</summary>
+    /// <summary>Network measurements. Mirrors NetCoffee.Core.ps1.</summary>
     public static class NetCore
     {
         // Primary speed server: Cloudflare. It rate-limits clients that test too often (HTTP 429);
@@ -55,36 +65,6 @@ namespace NetWidget
             "https://nyc.speedtest.clouvider.net/backend/empty.php", "https://la.speedtest.clouvider.net/backend/empty.php" };
         static string backupDown, backupUp;
 
-        static string SelectFastestMirror(string[] urls)
-        {
-            string best = null; long bestMs = long.MaxValue;
-            foreach (string u in urls)
-            {
-                try
-                {
-                    using (var c = NewHttp(6))
-                    {
-                        var sw = Stopwatch.StartNew();
-                        using (var r = c.GetAsync(u, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult()) { sw.Stop(); }
-                        if (sw.ElapsedMilliseconds < bestMs) { bestMs = sw.ElapsedMilliseconds; best = u; }
-                    }
-                }
-                catch { }
-            }
-            return best ?? urls[0];
-        }
-
-        static string BackupDownloadUrl()
-        {
-            if (backupDown == null) backupDown = SelectFastestMirror(BackupDownloadMirrors);
-            return backupDown;
-        }
-        static string BackupUploadUrl()
-        {
-            if (backupUp == null) backupUp = SelectFastestMirror(BackupUploadMirrors);
-            return backupUp;
-        }
-
         static NetCore()
         {
             try { ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; } catch { }
@@ -94,7 +74,7 @@ namespace NetWidget
         {
             var c = new HttpClient();
             c.Timeout = TimeSpan.FromSeconds(timeoutSec);
-            c.DefaultRequestHeaders.UserAgent.ParseAdd("NetWidget/1.0");
+            c.DefaultRequestHeaders.UserAgent.ParseAdd("NetCoffee/1.1");
             return c;
         }
 
@@ -195,6 +175,36 @@ namespace NetWidget
             return DateTime.Now < cfCooldownUntil ? "Backup" : "Cloudflare";
         }
 
+        static string SelectFastestMirror(string[] urls)
+        {
+            string best = null; long bestMs = long.MaxValue;
+            foreach (string u in urls)
+            {
+                try
+                {
+                    using (var c = NewHttp(6))
+                    {
+                        var sw = Stopwatch.StartNew();
+                        using (var r = c.GetAsync(u, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult()) { sw.Stop(); }
+                        if (sw.ElapsedMilliseconds < bestMs) { bestMs = sw.ElapsedMilliseconds; best = u; }
+                    }
+                }
+                catch { }
+            }
+            return best ?? urls[0];
+        }
+
+        static string BackupDownloadUrl()
+        {
+            if (backupDown == null) backupDown = SelectFastestMirror(BackupDownloadMirrors);
+            return backupDown;
+        }
+        static string BackupUploadUrl()
+        {
+            if (backupUp == null) backupUp = SelectFastestMirror(BackupUploadMirrors);
+            return backupUp;
+        }
+
         static void AssertNotRateLimited(HttpResponseMessage r)
         {
             if ((int)r.StatusCode == 429)
@@ -287,10 +297,13 @@ namespace NetWidget
             catch { return null; }
         }
 
-        /// <summary>Appends one CSV row; same columns as the PowerShell edition.</summary>
+        /// <summary>
+        /// Appends one CSV row. Columns: timestamp,type,status,ping_ms,jitter_ms,down_mbps,up_mbps,note
+        /// Row types: check (status + ping), speed (latency/jitter/down/up), meta ("ip=..;isp=..;loc=..").
+        /// </summary>
         public static void Log(string path, string type, string status, object ping, object jitter, object down, object up, string note)
         {
-            using (var m = new Mutex(false, @"Local\NetWidget_Log"))
+            using (var m = new Mutex(false, @"Local\NetCoffee_Log"))
             {
                 bool got = false;
                 try

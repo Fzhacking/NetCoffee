@@ -1,48 +1,68 @@
 <#
-  Install-Startup.ps1
-  Copies NetWidget to %LOCALAPPDATA%\NetWidget, adds a Startup-folder shortcut so it launches
-  at every sign-in (hidden console), and starts it right away.
-  Safe to re-run: it stops a running instance, refreshes the files and keeps config.json / the log.
+  Install-Startup.ps1  (PowerShell edition)
+  Copies the NetCoffee scripts to %LOCALAPPDATA%\NetCoffee, adds a Startup-folder shortcut so the
+  widget launches at every sign-in (hidden console), adds a Desktop shortcut, and starts it right away.
+  Imports settings and history from the app's earlier name (NetWidget) if found.
+  Safe to re-run: stops a running instance, refreshes the files, keeps config.json and the log.
 
-  Run:  powershell -NoProfile -ExecutionPolicy Bypass -File Install-Startup.ps1
+  Run:  powershell -NoProfile -ExecutionPolicy Bypass -File Install-Startup.ps1 [-NoDesktopShortcut]
 #>
+param([switch]$NoDesktopShortcut)
 $ErrorActionPreference = 'Stop'
 $Src  = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Dest = Join-Path $env:LOCALAPPDATA 'NetWidget'
-$files = 'NetWidget.ps1', 'NetWidget.Core.ps1', 'Start-NetWidget.vbs', 'Install-Startup.ps1', 'Uninstall-Startup.ps1', 'README.md'
+$Dest = Join-Path $env:LOCALAPPDATA 'NetCoffee'
+$files = 'NetCoffee.ps1', 'NetCoffee.Core.ps1', 'Start-NetCoffee.vbs', 'Install-Startup.ps1', 'Uninstall-Startup.ps1', 'README.md'
 
 foreach ($f in $files) { if (-not (Test-Path (Join-Path $Src $f))) { throw "Missing $f next to this script." } }
 
-# stop a running instance (so the files can be refreshed)
-$running = Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe' OR Name = 'pwsh.exe'" |
-           Where-Object { $_.CommandLine -like '*NetWidget.ps1*' }
-foreach ($p in $running) { Write-Host "Stopping running NetWidget (pid $($p.ProcessId))"; Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
+# stop any running NetCoffee / NetWidget (so files can be refreshed; they share one instance lock)
+$running = Get-CimInstance Win32_Process | Where-Object {
+    ($_.Name -in 'powershell.exe', 'pwsh.exe' -and $_.CommandLine -match '\\Net(Coffee|Widget)\.ps1') -or $_.Name -eq 'NetCoffee.exe' }
+foreach ($p in $running) { Write-Host "Stopping running instance (pid $($p.ProcessId))"; Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
 if ($running) { Start-Sleep -Seconds 1 }
 
 New-Item -ItemType Directory -Force -Path $Dest | Out-Null
 foreach ($f in $files) { Copy-Item -Path (Join-Path $Src $f) -Destination (Join-Path $Dest $f) -Force }
+
+# one-time import from the old NetWidget folder
+$old = Join-Path $env:LOCALAPPDATA 'NetWidget'
+if (Test-Path $old) {
+    if ((Test-Path (Join-Path $old 'netwidget-log.csv')) -and -not (Test-Path (Join-Path $Dest 'netcoffee-log.csv'))) {
+        Copy-Item (Join-Path $old 'netwidget-log.csv') (Join-Path $Dest 'netcoffee-log.csv'); Write-Host 'Imported history from NetWidget.'
+    }
+    if ((Test-Path (Join-Path $old 'config.json')) -and -not (Test-Path (Join-Path $Dest 'config.json'))) {
+        Copy-Item (Join-Path $old 'config.json') (Join-Path $Dest 'config.json')
+    }
+    $oldLnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'NetWidget.lnk'
+    if (Test-Path $oldLnk) { Remove-Item $oldLnk -Force; Write-Host 'Removed old NetWidget autostart shortcut.' }
+}
 if ((Test-Path (Join-Path $Src 'config.json')) -and -not (Test-Path (Join-Path $Dest 'config.json'))) {
     Copy-Item (Join-Path $Src 'config.json') (Join-Path $Dest 'config.json')
 }
 
-# Startup shortcut -> wscript Start-NetWidget.vbs (no console flash)
-$startup = [Environment]::GetFolderPath('Startup')
-$lnkPath = Join-Path $startup 'NetWidget.lnk'
-$vbs     = Join-Path $Dest 'Start-NetWidget.vbs'
-$ws = New-Object -ComObject WScript.Shell
-$lnk = $ws.CreateShortcut($lnkPath)
-$lnk.TargetPath       = 'wscript.exe'
-$lnk.Arguments        = '"' + $vbs + '"'
-$lnk.WorkingDirectory = $Dest
-$lnk.Description      = 'NetWidget - internet connection and speed monitor'
-$lnk.IconLocation     = '%SystemRoot%\System32\netcenter.dll,0'
-$lnk.Save()
+$vbs = Join-Path $Dest 'Start-NetCoffee.vbs'
+$ws  = New-Object -ComObject WScript.Shell
+function New-Lnk([string]$path, [string]$desc) {
+    $lnk = $ws.CreateShortcut($path)
+    $lnk.TargetPath       = 'wscript.exe'
+    $lnk.Arguments        = '"' + $vbs + '"'
+    $lnk.WorkingDirectory = $Dest
+    $lnk.Description      = $desc
+    $lnk.IconLocation     = '%SystemRoot%\System32\netcenter.dll,0'
+    $lnk.Save()
+}
+$startupLnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'NetCoffee.lnk'
+New-Lnk $startupLnk 'NetCoffee - internet connection and speed monitor'
+$desktopLnk = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'NetCoffee.lnk'
+if (-not $NoDesktopShortcut) { New-Lnk $desktopLnk 'NetCoffee - internet connection and speed monitor' }
 
 Start-Process -FilePath 'wscript.exe' -ArgumentList ('"' + $vbs + '"')
 
 Write-Host ''
 Write-Host "Installed to : $Dest"
-Write-Host "Autostart    : $lnkPath"
-Write-Host "Config       : $Dest\config.json  (created on first position change / menu toggle)"
-Write-Host "Log          : $Dest\netwidget-log.csv"
-Write-Host 'NetWidget is now running and will start at every sign-in.'
+Write-Host "Autostart    : $startupLnk"
+if (-not $NoDesktopShortcut) { Write-Host "Desktop      : $desktopLnk" }
+Write-Host "Config       : $Dest\config.json"
+Write-Host "Log          : $Dest\netcoffee-log.csv"
+Write-Host 'NetCoffee is now running and will start at every sign-in.'
+Write-Host 'Tip: the NetCoffee.exe edition adds a History window for all of this data.'

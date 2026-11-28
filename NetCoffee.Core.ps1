@@ -1,6 +1,6 @@
-# NetWidget.Core.ps1
+# NetCoffee.Core.ps1
 # Network measurement functions shared by the widget's background workers.
-# Can also be dot-sourced on its own for testing:  . .\NetWidget.Core.ps1; Test-Connectivity
+# Can also be dot-sourced on its own for testing:  . .\NetCoffee.Core.ps1; Test-Connectivity
 
 Add-Type -AssemblyName System.Net.Http
 try {
@@ -11,7 +11,7 @@ function New-Http([int]$timeoutSec) {
     $handler = [System.Net.Http.HttpClientHandler]::new()
     $client  = [System.Net.Http.HttpClient]::new($handler)
     $client.Timeout = [TimeSpan]::FromSeconds($timeoutSec)
-    $client.DefaultRequestHeaders.UserAgent.ParseAdd('NetWidget/1.0')
+    $client.DefaultRequestHeaders.UserAgent.ParseAdd('NetCoffee/1.0')
     return $client
 }
 
@@ -87,11 +87,11 @@ function Measure-Latency([int]$count = 5) {
 # ---- speed test servers -------------------------------------------------------
 # Primary: Cloudflare. It rate-limits clients that test too often (HTTP 429), so after a 429 the
 # primary is rested for a cooldown period and the backup server (Tele2, Sweden) is used instead.
-$Global:NetWidgetCfCooldownUntil = [datetime]::MinValue
-$NetWidgetCfCooldownMinutes = 10
+$Global:NetCoffeeCfCooldownUntil = [datetime]::MinValue
+$NetCoffeeCfCooldownMinutes = 10
 
 function Get-SpeedServer {
-    if ((Get-Date) -lt $Global:NetWidgetCfCooldownUntil) { return 'Backup' }
+    if ((Get-Date) -lt $Global:NetCoffeeCfCooldownUntil) { return 'Backup' }
     return 'Cloudflare'
 }
 
@@ -99,8 +99,8 @@ function Get-SpeedServer {
 $BackupDownloadMirrors = @('https://sin-speed.hetzner.com/100MB.bin', 'https://nbg1-speed.hetzner.com/100MB.bin', 'https://ash-speed.hetzner.com/100MB.bin')
 $BackupUploadMirrors   = @('https://fra.speedtest.clouvider.net/backend/empty.php', 'https://lon.speedtest.clouvider.net/backend/empty.php',
                            'https://nyc.speedtest.clouvider.net/backend/empty.php', 'https://la.speedtest.clouvider.net/backend/empty.php')
-$Global:NetWidgetBackupDown = $null
-$Global:NetWidgetBackupUp   = $null
+$Global:NetCoffeeBackupDown = $null
+$Global:NetCoffeeBackupUp   = $null
 
 function Select-FastestMirror([string[]]$urls) {
     $best = $null; $bestMs = [int]::MaxValue
@@ -121,18 +121,18 @@ function Select-FastestMirror([string[]]$urls) {
 
 function Get-DownloadUrl([string]$server, [long]$bytes) {
     if ($server -eq 'Cloudflare') { return "https://speed.cloudflare.com/__down?bytes=$bytes" }
-    if (-not $Global:NetWidgetBackupDown) { $Global:NetWidgetBackupDown = Select-FastestMirror $BackupDownloadMirrors }
-    return $Global:NetWidgetBackupDown
+    if (-not $Global:NetCoffeeBackupDown) { $Global:NetCoffeeBackupDown = Select-FastestMirror $BackupDownloadMirrors }
+    return $Global:NetCoffeeBackupDown
 }
 function Get-UploadUrl([string]$server) {
     if ($server -eq 'Cloudflare') { return 'https://speed.cloudflare.com/__up' }
-    if (-not $Global:NetWidgetBackupUp) { $Global:NetWidgetBackupUp = Select-FastestMirror $BackupUploadMirrors }
-    return $Global:NetWidgetBackupUp
+    if (-not $Global:NetCoffeeBackupUp) { $Global:NetCoffeeBackupUp = Select-FastestMirror $BackupUploadMirrors }
+    return $Global:NetCoffeeBackupUp
 }
 
 function Assert-NotRateLimited($resp) {
     if ([int]$resp.StatusCode -eq 429) {
-        $Global:NetWidgetCfCooldownUntil = (Get-Date).AddMinutes($NetWidgetCfCooldownMinutes)
+        $Global:NetCoffeeCfCooldownUntil = (Get-Date).AddMinutes($NetCoffeeCfCooldownMinutes)
         throw 'RATE_LIMITED'
     }
     [void]$resp.EnsureSuccessStatusCode()
@@ -207,7 +207,7 @@ function Invoke-SpeedTest([long]$downBytes, [long]$upBytes) {
 }
 
 function Write-NetLog([string]$path, [string]$type, [string]$status, $ping, $jitter, $down, $up, [string]$note) {
-    $m = New-Object System.Threading.Mutex($false, 'Local\NetWidget_Log')
+    $m = New-Object System.Threading.Mutex($false, 'Local\NetCoffee_Log')
     try {
         [void]$m.WaitOne(3000)
         if (-not (Test-Path $path)) {

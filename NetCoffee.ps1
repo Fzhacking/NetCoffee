@@ -1,5 +1,5 @@
 <#
-  NetWidget - always-on internet monitor for the Windows desktop.
+  NetCoffee - always-on internet monitor for the Windows desktop.
 
   * Connectivity check every 30 s  (online / limited / offline, ping)
   * Speed test every 60 s          (download, upload, latency, jitter)
@@ -7,15 +7,15 @@
   * Translucent draggable card + tray icon; right-click either for the menu
   * Everything configurable in config.json next to this script
 
-  Run:  powershell -NoProfile -ExecutionPolicy Bypass -STA -File NetWidget.ps1
-        or double-click Start-NetWidget.vbs (no console window)
+  Run:  powershell -NoProfile -ExecutionPolicy Bypass -STA -File NetCoffee.ps1
+        or double-click Start-NetCoffee.vbs (no console window)
 #>
 #Requires -Version 5.1
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 
 # ---------------------------------------------------------------- single instance
-$mutex = New-Object System.Threading.Mutex($false, 'Local\NetWidget_SingleInstance')
+$mutex = New-Object System.Threading.Mutex($false, 'Local\NetCoffee_SingleInstance')
 if (-not $mutex.WaitOne(0, $false)) { exit 0 }
 
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms, System.Drawing
@@ -31,7 +31,7 @@ $cfg = [ordered]@{
     Opacity          = 0.95
     Left             = $null       # remembered window position
     Top              = $null
-    LogToCsv         = $true       # append every result to netwidget-log.csv
+    LogToCsv         = $true       # append every result to netcoffee-log.csv
 }
 if (Test-Path $ConfigPath) {
     try {
@@ -44,8 +44,8 @@ function Save-Config { try { $cfg | ConvertTo-Json | Set-Content -Path $ConfigPa
 # ---------------------------------------------------------------- shared state (UI thread <-> workers)
 $sync = [hashtable]::Synchronized(@{})
 $sync.Stop           = $false
-$sync.CorePath       = Join-Path $Root 'NetWidget.Core.ps1'
-$sync.LogPath        = Join-Path $Root 'netwidget-log.csv'
+$sync.CorePath       = Join-Path $Root 'NetCoffee.Core.ps1'
+$sync.LogPath        = Join-Path $Root 'netcoffee-log.csv'
 $sync.Config         = @{}; foreach ($k in $cfg.Keys) { $sync.Config[$k] = $cfg[$k] }
 $sync.Conn           = $null      # last connectivity result
 $sync.Speed          = $null      # last speed test result
@@ -111,7 +111,15 @@ $SpeedWorker = {
             } else {
                 if (((Get-Date) - $sync.MetaTime).TotalMinutes -ge 10) {
                     $m = Get-NetMeta
-                    if ($m) { $sync.Meta = $m; $sync.MetaTime = Get-Date }
+                    if ($m) {
+                        $sync.Meta = $m; $sync.MetaTime = Get-Date
+                        $key = "$($m.Ip)|$($m.Isp)"
+                        if ($sync.Config.LogToCsv -and $key -ne $sync.LastMetaKey) {
+                            $sync.LastMetaKey = $key
+                            $loc = (@($m.City, $m.Country) | Where-Object { $_ }) -join ', '
+                            Write-NetLog $sync.LogPath 'meta' $(if ($conn) { $conn.Status } else { '' }) '' '' '' '' "ip=$($m.Ip);isp=$($m.Isp);loc=$loc"
+                        }
+                    }
                 }
                 $r = Invoke-SpeedTest ([long]$sync.Config.DownloadBytes) ([long]$sync.Config.UploadBytes)
                 $sync.Speed = $r
@@ -123,7 +131,8 @@ $SpeedWorker = {
                 $sync.SpeedNote = if ($r.Error) { 'Speed test error: ' + $r.Error } else { $null }
                 if ($sync.Config.LogToCsv) {
                     $status = if ($conn) { $conn.Status } else { '' }
-                    Write-NetLog $sync.LogPath 'speed' $status $r.Latency $r.Jitter $r.Down $r.Up $r.Error
+                    $note = if ($r.Error) { $r.Error } elseif ($r.Server -eq 'Backup') { 'backup server' } else { '' }
+                    Write-NetLog $sync.LogPath 'speed' $status $r.Latency $r.Jitter $r.Down $r.Up $note
                 }
             }
         } catch { $sync.SpeedNote = 'Speed test error: ' + $_.Exception.Message }
@@ -151,7 +160,7 @@ function Start-Worker([scriptblock]$body) {
 [xml]$xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="NetWidget" Width="280" SizeToContent="Height"
+        Title="NetCoffee" Width="280" SizeToContent="Height"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
         FontFamily="Segoe UI" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
@@ -385,7 +394,7 @@ function Update-Ui {
     if ($sync.HistoryVersion -ne $script:drawnVersion) { Draw-Spark; $script:drawnVersion = $sync.HistoryVersion }
 
     if ($status -ne $script:trayStatus) { $tray.Icon = $icons[$status]; $script:trayStatus = $status }
-    $tip = "NetWidget - $status"
+    $tip = "NetCoffee - $status"
     if ($conn -and $null -ne $conn.PingMs) { $tip += " - $($conn.PingMs) ms" }
     if ($sp -and $null -ne $sp.Down) { $tip += " - $(Format-Mbps $sp.Down)/$(Format-Mbps $sp.Up) Mbps" }
     if ($tip.Length -gt 63) { $tip = $tip.Substring(0, 63) }
@@ -410,7 +419,7 @@ $icons = @{
 }
 $tray = New-Object System.Windows.Forms.NotifyIcon
 $tray.Icon = $icons.Unknown
-$tray.Text = 'NetWidget'
+$tray.Text = 'NetCoffee'
 $tray.Visible = $true
 
 # ---------------------------------------------------------------- actions
@@ -473,7 +482,7 @@ function Update-IntervalChecks {
 [xml]$settingsXaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="NetWidget settings" Width="360" SizeToContent="Height" ResizeMode="NoResize"
+        Title="NetCoffee settings" Width="360" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" Background="#1A1F24" Foreground="#E8EEF2" FontFamily="Segoe UI" FontSize="12">
   <Window.Resources>
     <Style TargetType="TextBlock"><Setter Property="Foreground" Value="#E8EEF2"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
@@ -511,7 +520,7 @@ function Update-IntervalChecks {
       <TextBlock x:Name="OpacityText" Margin="8,0,0,0" Width="36"/>
     </StackPanel>
     <CheckBox x:Name="TopmostBox" Content="Keep the widget on top of other windows"/>
-    <CheckBox x:Name="LogBox" Content="Write every result to netwidget-log.csv"/>
+    <CheckBox x:Name="LogBox" Content="Write every result to netcoffee-log.csv"/>
 
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
       <Button x:Name="CancelBtn" Content="Cancel"/>
@@ -567,7 +576,7 @@ function Show-Settings {
             $cfg.Topmost = [bool]$f.TopmostBox.IsChecked; $cfg.LogToCsv = [bool]$f.LogBox.IsChecked
             Apply-Config
             $dlg.Close()
-        } catch { [System.Windows.MessageBox]::Show($dlg, $_.Exception.Message, 'NetWidget', 'OK', 'Warning') | Out-Null }
+        } catch { [System.Windows.MessageBox]::Show($dlg, $_.Exception.Message, 'NetCoffee', 'OK', 'Warning') | Out-Null }
     })
     [void]$dlg.ShowDialog()
 }
@@ -606,7 +615,7 @@ $script:trayPin.Checked = [bool]$cfg.Topmost
 [void](Add-TrayItem 'Reset statistics'         { Reset-Stats })
 [void](Add-TrayItem 'Open log / config folder' { Open-Folder })
 [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
-[void](Add-TrayItem 'Exit NetWidget'           { Exit-Widget })
+[void](Add-TrayItem 'Exit NetCoffee'           { Exit-Widget })
 $tray.ContextMenuStrip = $menu
 $tray.Add_DoubleClick({ Toggle-Visible })
 
@@ -644,7 +653,7 @@ $script:wpfPin.IsChecked = [bool]$cfg.Topmost
 [void](Add-WpfItem 'Open log / config folder' { Open-Folder })
 [void](Add-WpfItem 'Hide widget (tray icon stays)' { $window.Hide() })
 [void]$cm.Items.Add((New-Object System.Windows.Controls.Separator))
-[void](Add-WpfItem 'Exit NetWidget'           { Exit-Widget })
+[void](Add-WpfItem 'Exit NetCoffee'           { Exit-Widget })
 $window.ContextMenu = $cm
 
 Update-IntervalChecks

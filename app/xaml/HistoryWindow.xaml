@@ -1,0 +1,183 @@
+<DockPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+           xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+           Background="#14181C" LastChildFill="True">
+  <DockPanel.Resources>
+    <Style TargetType="TextBlock"><Setter Property="Foreground" Value="#E8EEF2"/></Style>
+    <Style x:Key="Hint" TargetType="TextBlock"><Setter Property="Foreground" Value="#8899A6"/><Setter Property="FontSize" Value="11"/></Style>
+    <Style x:Key="Section" TargetType="TextBlock"><Setter Property="Foreground" Value="#8899A6"/><Setter Property="FontSize" Value="10"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style TargetType="Button">
+      <Setter Property="Foreground" Value="#E8EEF2"/>
+      <Setter Property="Background" Value="#262D34"/>
+      <Setter Property="BorderBrush" Value="#3A434C"/>
+      <Setter Property="Padding" Value="10,4"/>
+      <Setter Property="Margin" Value="0,0,6,0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="#33414B"/></Trigger>
+              <Trigger Property="Tag" Value="active">
+                <Setter TargetName="bd" Property="Background" Value="#4FA3FF"/>
+                <Setter TargetName="bd" Property="BorderBrush" Value="#4FA3FF"/>
+                <Setter Property="Foreground" Value="#0B1116"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="TabControl">
+      <Setter Property="Background" Value="#1A1F24"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="0"/>
+    </Style>
+    <Style TargetType="TabItem">
+      <Setter Property="Foreground" Value="#8899A6"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="TabItem">
+            <Border x:Name="bd" Background="Transparent" Padding="14,8" Margin="0,0,2,0" CornerRadius="8,8,0,0">
+              <ContentPresenter ContentSource="Header" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="#1A1F24"/>
+                <Setter Property="Foreground" Value="#FFFFFF"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="#E8EEF2"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="DataGrid">
+      <Setter Property="Background" Value="#1A1F24"/>
+      <Setter Property="Foreground" Value="#E8EEF2"/>
+      <Setter Property="RowBackground" Value="#1A1F24"/>
+      <Setter Property="AlternatingRowBackground" Value="#20262C"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="GridLinesVisibility" Value="None"/>
+      <Setter Property="HeadersVisibility" Value="Column"/>
+      <Setter Property="IsReadOnly" Value="True"/>
+      <Setter Property="AutoGenerateColumns" Value="False"/>
+      <Setter Property="CanUserAddRows" Value="False"/>
+      <Setter Property="SelectionMode" Value="Single"/>
+      <Setter Property="SelectionUnit" Value="FullRow"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="RowHeight" Value="26"/>
+    </Style>
+    <Style TargetType="DataGridColumnHeader">
+      <Setter Property="Background" Value="#262D34"/>
+      <Setter Property="Foreground" Value="#8899A6"/>
+      <Setter Property="Padding" Value="8,6"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style TargetType="DataGridCell">
+      <Setter Property="Padding" Value="8,2"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="DataGridCell">
+            <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+              <ContentPresenter VerticalAlignment="Center"/>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Style.Triggers>
+        <Trigger Property="IsSelected" Value="True">
+          <Setter Property="Background" Value="#2F4A63"/>
+          <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+  </DockPanel.Resources>
+
+  <Border DockPanel.Dock="Top" Padding="16,12" Background="#1A1F24">
+    <DockPanel>
+      <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+        <Button x:Name="RefreshBtn" Content="Refresh"/>
+        <Button x:Name="OpenCsvBtn" Content="Open CSV"/>
+        <Button x:Name="OpenFolderBtn" Content="Data folder" Margin="0"/>
+      </StackPanel>
+      <StackPanel Orientation="Horizontal">
+        <TextBlock Text="&#x2615; NetCoffee" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,20,0"/>
+        <Button x:Name="RangeToday" Content="Today"/>
+        <Button x:Name="Range7" Content="7 days"/>
+        <Button x:Name="Range30" Content="30 days"/>
+        <Button x:Name="RangeAll" Content="All"/>
+        <TextBlock x:Name="RangeInfo" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+      </StackPanel>
+    </DockPanel>
+  </Border>
+
+  <UniformGrid x:Name="Tiles" DockPanel.Dock="Top" Rows="1" Margin="10,12,10,0"/>
+
+  <Border DockPanel.Dock="Top" Margin="16,12,16,0" Background="#1A1F24" CornerRadius="10" Padding="12,10">
+    <StackPanel>
+      <DockPanel>
+        <TextBlock x:Name="ChartInfo" DockPanel.Dock="Right" Style="{StaticResource Hint}"/>
+        <TextBlock Text="SPEED  -  Mbps over time" Style="{StaticResource Section}"/>
+      </DockPanel>
+      <Grid Height="190" Margin="0,6,0,0"><Canvas x:Name="SpeedChart" ClipToBounds="True"/></Grid>
+      <TextBlock Text="ONLINE / OFFLINE" Style="{StaticResource Section}" Margin="0,10,0,4"/>
+      <Grid Height="16"><Canvas x:Name="Timeline" ClipToBounds="True"/></Grid>
+      <Grid Margin="0,3,0,0">
+        <TextBlock x:Name="TimelineStart" Style="{StaticResource Hint}" HorizontalAlignment="Left"/>
+        <TextBlock x:Name="TimelineLegend" Style="{StaticResource Hint}" HorizontalAlignment="Center" Text="green online  -  amber limited  -  red offline  -  grey no data (app not running)"/>
+        <TextBlock x:Name="TimelineEnd" Style="{StaticResource Hint}" HorizontalAlignment="Right"/>
+      </Grid>
+    </StackPanel>
+  </Border>
+
+  <TabControl x:Name="Tabs" Margin="16,12,16,16">
+    <TabItem Header="Speed tests">
+      <DataGrid x:Name="SpeedGrid">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="Time" Binding="{Binding Time}" Width="150"/>
+          <DataGridTextColumn Header="Download Mbps" Binding="{Binding Down, StringFormat={}{0:0.#}}" Width="120"/>
+          <DataGridTextColumn Header="Upload Mbps" Binding="{Binding Up, StringFormat={}{0:0.#}}" Width="110"/>
+          <DataGridTextColumn Header="Ping ms" Binding="{Binding Ping, StringFormat={}{0:0.#}}" Width="80"/>
+          <DataGridTextColumn Header="Jitter ms" Binding="{Binding Jitter, StringFormat={}{0:0.#}}" Width="80"/>
+          <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="80"/>
+          <DataGridTextColumn Header="Note" Binding="{Binding Note}" Width="*"/>
+        </DataGrid.Columns>
+      </DataGrid>
+    </TabItem>
+    <TabItem Header="Outages">
+      <DataGrid x:Name="OutageGrid">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="Started" Binding="{Binding Started}" Width="150"/>
+          <DataGridTextColumn Header="Back online" Binding="{Binding Ended}" Width="150"/>
+          <DataGridTextColumn Header="Duration" Binding="{Binding Duration}" Width="110"/>
+          <DataGridTextColumn Header="Worst status" Binding="{Binding Worst}" Width="100"/>
+          <DataGridTextColumn Header="Failed checks" Binding="{Binding FailedChecks}" Width="*"/>
+        </DataGrid.Columns>
+      </DataGrid>
+    </TabItem>
+    <TabItem Header="IP / ISP changes">
+      <DataGrid x:Name="IpGrid">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="Since" Binding="{Binding Since}" Width="150"/>
+          <DataGridTextColumn Header="Public IP" Binding="{Binding Ip}" Width="150"/>
+          <DataGridTextColumn Header="ISP" Binding="{Binding Isp}" Width="*"/>
+          <DataGridTextColumn Header="Location" Binding="{Binding Location}" Width="200"/>
+        </DataGrid.Columns>
+      </DataGrid>
+    </TabItem>
+    <TabItem Header="Connectivity checks">
+      <DataGrid x:Name="CheckGrid">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="Time" Binding="{Binding Time}" Width="150"/>
+          <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="100"/>
+          <DataGridTextColumn Header="Ping ms" Binding="{Binding Ping}" Width="*"/>
+        </DataGrid.Columns>
+      </DataGrid>
+    </TabItem>
+  </TabControl>
+</DockPanel>

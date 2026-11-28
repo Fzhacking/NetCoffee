@@ -4,18 +4,18 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 
-namespace NetWidget
+namespace NetCoffee
 {
-    /// <summary>Settings dialog. Edits a Config in place and returns true from ShowSettings when saved.</summary>
+    /// <summary>Settings dialog. Edits a Config in place; Saved is true when the user pressed Save.</summary>
     public class SettingsWindow : Window
     {
         readonly Config cfg;
         readonly TextBox checkSec, speedSec, downMb, upMb;
         readonly TextBlock usageText, opacityText;
         readonly Slider opacity;
-        readonly CheckBox topmostBox, autostartBox, logBox;
+        readonly CheckBox topmostBox, autostartBox, desktopBox, logBox;
         public bool Saved;
-        public bool AutostartWanted;
+        public bool AutostartWanted, DesktopWanted;
 
         public static readonly Tuple<int, string>[] SpeedPresets = {
             Tuple.Create(60, "1 minute"), Tuple.Create(120, "2 minutes"), Tuple.Create(300, "5 minutes"),
@@ -25,12 +25,12 @@ namespace NetWidget
             Tuple.Create(10, "10 seconds"), Tuple.Create(30, "30 seconds"), Tuple.Create(60, "1 minute"), Tuple.Create(300, "5 minutes")
         };
 
-        public SettingsWindow(Config cfg, Window owner, bool autostartOn)
+        public SettingsWindow(Config cfg, Window owner, bool autostartOn, bool desktopOn)
         {
             this.cfg = cfg;
             Owner = owner;
-            Title = "NetWidget settings";
-            Width = 380;
+            Title = "NetCoffee settings";
+            Width = 400;
             SizeToContent = SizeToContent.Height;
             ResizeMode = ResizeMode.NoResize;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -41,7 +41,7 @@ namespace NetWidget
             ShowInTaskbar = false;
             Icon = owner.Icon;
 
-            var root = (FrameworkElement)Util.LoadXaml("NetWidget.SettingsWindow.xaml");
+            var root = (FrameworkElement)Util.LoadXaml("NetCoffee.SettingsWindow.xaml");
             Content = root;
             checkSec = (TextBox)root.FindName("CheckSec");
             speedSec = (TextBox)root.FindName("SpeedSec");
@@ -52,6 +52,7 @@ namespace NetWidget
             opacityText = (TextBlock)root.FindName("OpacityText");
             topmostBox = (CheckBox)root.FindName("TopmostBox");
             autostartBox = (CheckBox)root.FindName("AutostartBox");
+            desktopBox = (CheckBox)root.FindName("DesktopBox");
             logBox = (CheckBox)root.FindName("LogBox");
             var checkPresets = (Panel)root.FindName("CheckPresets");
             var speedPresets = (Panel)root.FindName("SpeedPresets");
@@ -64,6 +65,7 @@ namespace NetWidget
             opacity.Value = cfg.Opacity;
             topmostBox.IsChecked = cfg.Topmost;
             autostartBox.IsChecked = autostartOn;
+            desktopBox.IsChecked = desktopOn;
             logBox.IsChecked = cfg.LogToCsv;
 
             TextChangedEventHandler usage = (s, e) => UpdateUsage();
@@ -112,7 +114,7 @@ namespace NetWidget
             if (!ok || chk < 5 || spd < 10 || dn <= 0 || up <= 0)
             {
                 MessageBox.Show(this, "Check interval must be at least 5 s, speed interval at least 10 s, and sizes above 0 MB.",
-                    "NetWidget", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    "NetCoffee", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             cfg.CheckIntervalSec = chk;
@@ -123,6 +125,7 @@ namespace NetWidget
             cfg.Topmost = topmostBox.IsChecked == true;
             cfg.LogToCsv = logBox.IsChecked == true;
             AutostartWanted = autostartBox.IsChecked == true;
+            DesktopWanted = desktopBox.IsChecked == true;
             Saved = true;
             Close();
         }

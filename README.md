@@ -1,44 +1,55 @@
-# NetWidget
+# NetCoffee
 
-A small always-on desktop widget for Windows 10/11 that watches your internet connection:
-is it up, how fast is it, how often does it drop.
-
-- **Connectivity check every 30 s** (adjustable): ping to 1.1.1.1 / 8.8.8.8 with a TCP fallback, then
-  an HTTP probe to Microsoft's connect-test URL (Google's 204 endpoint as fallback), so a captive
-  portal or a dead upstream shows as **LIMITED** instead of online.
-- **Speed test every 60 s** (adjustable): single-stream download and upload against Cloudflare, plus
-  5 pings for latency and jitter. If Cloudflare rate-limits you (HTTP 429) it rests Cloudflare for
-  10 minutes and uses a backup server (Hetzner for download, Clouvider LibreSpeed for upload), picking
-  the mirror that answers fastest from where you are.
-- **Shows**: status, download / upload in Mbps with a 30-test bar history, ping, jitter, uptime %,
-  outage count with the last outage's time and length, live duration of an ongoing outage, ISP and
-  public IP.
-- **Tray icon** whose colour follows the status (green / amber / red). Right-click the widget or the
-  tray icon for the menu. Click the gear on the card for Settings.
-- **Settings** (gear icon or menu): check interval, speed test interval with one-click presets
-  (1 / 2 / 5 / 10 / 30 min, 1 h), download / upload size per test with a live data-use estimate,
-  opacity, keep-on-top, start with Windows, CSV logging. Changes apply immediately.
-- Drag the card anywhere; the position is remembered. Every result is appended to a CSV log.
-
-Two editions, same look and the same settings file:
-
-| | **NetWidget.exe** (recommended) | **PowerShell edition** |
-|---|---|---|
-| Needs | Nothing (uses the .NET Framework built into Windows) | Windows PowerShell 5.1 (built in) |
-| Install | Download, run, say yes to "start with Windows" | Run `Install-Startup.ps1` |
-| Source | `app/` (C# / WPF) | `NetWidget.ps1`, `NetWidget.Core.ps1` |
+Always-on internet monitor for the Windows desktop. A small card shows live status, speed and
+stats; the **History** window shows everything it has ever recorded: speed over time, online/offline
+timeline, every outage, every IP or ISP change.
 
 ## Download (for friends)
 
-Grab **NetWidget.exe** from the latest release:
-<https://github.com/Fzhacking/NetWidget/releases/latest>
+Grab **NetCoffee.exe** from the latest release and run it:
+<https://github.com/Fzhacking/NetCoffee/releases/latest>
 
-Run it. The widget appears at the top-right of your screen and asks once whether it should start with
-Windows. That is all. It is portable (no installer); settings and the log live in
-`%LOCALAPPDATA%\NetWidget`.
+On first run it asks once: *Set up NetCoffee on this PC?* Yes copies it to `%LOCALAPPDATA%\NetCoffee`,
+starts it with Windows and puts a **NetCoffee** shortcut on the Desktop that opens the History
+window. Nothing else to install: it uses the .NET Framework already built into Windows 10/11 and is
+about 100 KB.
 
-Windows SmartScreen may warn about an unsigned app the first time: click *More info* then *Run anyway*.
-The source is all here, and you can build the identical exe yourself with `app\build.ps1`.
+Windows SmartScreen may warn about an unsigned app the first time: *More info* then *Run anyway*.
+All source is here and `app\build.ps1` rebuilds the identical exe.
+
+## What it does
+
+- **Connectivity check every 30 s** (adjustable): ping to 1.1.1.1 / 8.8.8.8 with a TCP fallback,
+  then an HTTP probe, so a captive portal or dead upstream shows as **LIMITED**, not online.
+- **Speed test every 60 s** (adjustable): single-stream download and upload against Cloudflare, plus
+  5 pings for latency and jitter. If Cloudflare rate-limits you (HTTP 429) it rests Cloudflare for
+  10 minutes and uses a backup server (Hetzner for download, Clouvider LibreSpeed for upload),
+  picking the mirror that answers fastest from where you are.
+- **The card**: status, download / upload in Mbps with a 30-test bar history, ping, jitter, uptime %,
+  outage count with the last outage's time and length, live duration of an ongoing outage, ISP and
+  public IP. Drag it anywhere; the position is remembered.
+- **History window** (Desktop shortcut, the list icon on the card, *Open History* in the menu, or
+  double-click the tray icon): Today / 7 days / 30 days / All ranges, summary tiles (uptime,
+  outages and total downtime, average/min/max download and upload, ping, test count, current IP),
+  a speed chart, an online/offline timeline, and tabs listing every speed test, every outage with
+  its duration, every IP / ISP change and every connectivity check. *Open CSV* opens the raw log.
+- **Tray icon** coloured by status (green / amber / red). Right-click the card or the tray icon for
+  the menu.
+- **Settings** (gear icon or menu): check interval, speed test interval with presets
+  (1 / 2 / 5 / 10 / 30 min, 1 h), download / upload size per test with a live data-use estimate,
+  opacity, keep on top, start with Windows, Desktop shortcut, CSV logging. Changes apply at once.
+- Every result is appended to `%LOCALAPPDATA%\NetCoffee\netcoffee-log.csv`.
+
+## Two editions
+
+| | **NetCoffee.exe** (recommended) | **PowerShell edition** |
+|---|---|---|
+| Needs | Nothing (built-in .NET Framework) | Windows PowerShell 5.1 (built in) |
+| History window | Yes | No (same CSV log; open it in Excel, or run the exe to view it) |
+| Install | Run it, answer Yes | `Install-Startup.ps1` |
+| Source | `app/` (C# / WPF) | `NetCoffee.ps1`, `NetCoffee.Core.ps1` |
+
+Both write the same settings file and log, so you can switch between them without losing anything.
 
 ## Build the exe yourself
 
@@ -48,8 +59,12 @@ No Visual Studio or .NET SDK needed. The C# compiler that ships with Windows doe
 powershell -NoProfile -ExecutionPolicy Bypass -File .\app\build.ps1
 ```
 
-Output: `app\dist\NetWidget.exe` (about 60 KB). `app\NetWidget.csproj` is also provided for people
-who prefer Visual Studio or `dotnet build`.
+Output: `app\dist\NetCoffee.exe`. `app\NetCoffee.csproj` is also provided for Visual Studio or
+`dotnet build`.
+
+Command-line switches: `NetCoffee.exe --history` opens the History window (what the Desktop shortcut
+does; if NetCoffee is already running it just brings History up). `NetCoffee.exe --setup` does the
+first-run setup silently.
 
 ## PowerShell edition
 
@@ -57,15 +72,13 @@ who prefer Visual Studio or `dotnet build`.
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Install-Startup.ps1
 ```
 
-Copies the scripts to `%LOCALAPPDATA%\NetWidget`, adds a Startup-folder shortcut (hidden console
-via `Start-NetWidget.vbs`) and starts the widget. `Uninstall-Startup.ps1` removes it
-(`-RemoveData` also deletes the folder, settings and log). To run once without installing,
-double-click `Start-NetWidget.vbs`.
+Copies the scripts to `%LOCALAPPDATA%\NetCoffee`, adds Startup and Desktop shortcuts (hidden
+console via `Start-NetCoffee.vbs`) and starts the widget. `Uninstall-Startup.ps1` removes either
+edition's shortcuts and autostart (`-RemoveData` also deletes the folder, settings and log).
 
 ## Settings file
 
-`%LOCALAPPDATA%\NetWidget\config.json` (the PowerShell edition keeps it next to its scripts, which is
-the same folder once installed). Edit from the Settings dialog, or by hand and restart:
+`%LOCALAPPDATA%\NetCoffee\config.json`. Edit from the Settings dialog, or by hand and restart:
 
 | Key                | Default    | Meaning                                          |
 |--------------------|------------|--------------------------------------------------|
@@ -75,7 +88,16 @@ the same folder once installed). Edit from the Settings dialog, or by hand and r
 | `UploadBytes`      | 2000000    | bytes uploaded per test (2 MB)                   |
 | `Topmost`          | true       | float above other windows                        |
 | `Opacity`          | 0.95       | card opacity 0..1                                |
-| `LogToCsv`         | true       | append results to `netwidget-log.csv`            |
+| `LogToCsv`         | true       | append results to `netcoffee-log.csv`            |
+
+### Log format
+
+```
+timestamp,type,status,ping_ms,jitter_ms,down_mbps,up_mbps,note
+```
+`type` is `check` (status + ping), `speed` (latency, jitter, download, upload; note says
+`backup server` or the error) or `meta` (note `ip=...;isp=...;loc=...`, written whenever the public
+IP or ISP changes).
 
 ### Data usage
 
@@ -86,21 +108,21 @@ connection, or to stay off the backup server, pick *Speed test every 5 minutes* 
 ### Accuracy
 
 Single-stream tests read lower than a multi-stream browser speed test on very fast lines (500 Mbps+),
-and backup-server results depend on your distance to the mirror. Trends and drops are what the
-widget is good at.
+and backup-server results depend on your distance to the mirror. Trends and drops are what NetCoffee
+is good at.
 
 ## Layout
 
 ```
-app/                 C# WPF edition
-  src/               Program.cs, MainWindow.cs, SettingsWindow.cs, NetCore.cs, Config.cs
-  xaml/              card and settings layouts (embedded as resources)
-  build.ps1          builds dist/NetWidget.exe with the in-box csc.exe
-  NetWidget.csproj   optional, for Visual Studio / dotnet build
-NetWidget.ps1        PowerShell edition: UI, tray icon, scheduling, settings
-NetWidget.Core.ps1   PowerShell edition: ping, reachability, download, upload, ISP lookup, CSV log
-Start-NetWidget.vbs  hidden launcher for the PowerShell edition
+app/                  C# WPF edition
+  src/                Program, MainWindow (card), HistoryWindow, SettingsWindow, NetCore, LogReader, Config, Setup
+  xaml/               card, settings and history layouts (embedded as resources)
+  build.ps1           builds dist/NetCoffee.exe with the in-box csc.exe
+  NetCoffee.csproj    optional, for Visual Studio / dotnet build
+NetCoffee.ps1         PowerShell edition: UI, tray icon, scheduling, settings
+NetCoffee.Core.ps1    PowerShell edition: ping, reachability, download, upload, ISP lookup, CSV log
+Start-NetCoffee.vbs   hidden launcher for the PowerShell edition
 Install-Startup.ps1 / Uninstall-Startup.ps1
 ```
 
-MIT licensed.
+MIT licensed. Formerly called NetWidget; both editions import a NetWidget log automatically.

@@ -2,10 +2,10 @@ using System;
 using System.IO;
 using System.Web.Script.Serialization;
 
-namespace NetWidget
+namespace NetCoffee
 {
     /// <summary>
-    /// User settings. Stored as JSON in %LOCALAPPDATA%\NetWidget\config.json, the same file and
+    /// User settings. Stored as JSON in %LOCALAPPDATA%\NetCoffee\config.json, the same file and
     /// keys the PowerShell edition uses, so the two can be swapped without losing settings.
     /// </summary>
     public class Config
@@ -19,7 +19,7 @@ namespace NetWidget
         public double? Left { get; set; }           // remembered window position
         public double? Top { get; set; }
         public bool LogToCsv { get; set; }
-        public bool AskedAutostart { get; set; }    // first-run "start with Windows?" prompt shown
+        public bool AskedSetup { get; set; }        // first-run setup prompt already shown
 
         public Config()
         {
@@ -36,13 +36,27 @@ namespace NetWidget
         {
             get
             {
-                string d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NetWidget");
+                string d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NetCoffee");
                 try { Directory.CreateDirectory(d); } catch { }
                 return d;
             }
         }
         public static string ConfigPath { get { return Path.Combine(DataDir, "config.json"); } }
-        public static string LogPath { get { return Path.Combine(DataDir, "netwidget-log.csv"); } }
+        public static string LogPath { get { return Path.Combine(DataDir, "netcoffee-log.csv"); } }
+
+        /// <summary>One-time import of settings and history from the app's earlier name (NetWidget).</summary>
+        public static void MigrateFromNetWidget()
+        {
+            try
+            {
+                string old = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NetWidget");
+                if (!Directory.Exists(old)) return;
+                string oldLog = Path.Combine(old, "netwidget-log.csv"), oldCfg = Path.Combine(old, "config.json");
+                if (File.Exists(oldLog) && !File.Exists(LogPath)) File.Copy(oldLog, LogPath);
+                if (File.Exists(oldCfg) && !File.Exists(ConfigPath)) File.Copy(oldCfg, ConfigPath);
+            }
+            catch { }
+        }
 
         public static Config Load()
         {

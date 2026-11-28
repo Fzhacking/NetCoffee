@@ -5,8 +5,8 @@
     <TargetFramework>net48</TargetFramework>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
-    <RootNamespace>NetWidget</RootNamespace>
-    <AssemblyName>NetWidget</AssemblyName>
+    <RootNamespace>NetCoffee</RootNamespace>
+    <AssemblyName>NetCoffee</AssemblyName>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <EnableDefaultPageItems>false</EnableDefaultPageItems>
@@ -14,9 +14,11 @@
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
   </PropertyGroup>
   <ItemGroup>
-    <EmbeddedResource Include="xaml\MainCard.xaml" LogicalName="NetWidget.MainCard.xaml" />
-    <EmbeddedResource Include="xaml\SettingsWindow.xaml" LogicalName="NetWidget.SettingsWindow.xaml" />
+    <EmbeddedResource Include="xaml\MainCard.xaml" LogicalName="NetCoffee.MainCard.xaml" />
+    <EmbeddedResource Include="xaml\SettingsWindow.xaml" LogicalName="NetCoffee.SettingsWindow.xaml" />
+    <EmbeddedResource Include="xaml\HistoryWindow.xaml" LogicalName="NetCoffee.HistoryWindow.xaml" />
     <Reference Include="System.Web.Extensions" />
     <Reference Include="System.Net.Http" />
+    <Reference Include="Microsoft.CSharp" />
   </ItemGroup>
 </Project>

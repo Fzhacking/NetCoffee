@@ -12,11 +12,10 @@ using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
-using Microsoft.Win32;
 using Drawing = System.Drawing;
 using Forms = System.Windows.Forms;
 
-namespace NetWidget
+namespace NetCoffee
 {
     static class Util
     {
@@ -39,26 +38,8 @@ namespace NetWidget
         {
             if (s < 60) return ((int)s) + "s";
             if (s < 3600) return string.Format("{0}m {1:00}s", (int)Math.Floor(s / 60), (int)(s % 60));
-            return string.Format("{0}h {1:00}m", (int)Math.Floor(s / 3600), (int)((s % 3600) / 60));
-        }
-
-        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-        public static bool IsAutostart()
-        {
-            try { using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) { return k != null && k.GetValue("NetWidget") != null; } }
-            catch { return false; }
-        }
-        public static void SetAutostart(bool on)
-        {
-            try
-            {
-                using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
-                {
-                    if (on) k.SetValue("NetWidget", "\"" + Assembly.GetExecutingAssembly().Location + "\"");
-                    else k.DeleteValue("NetWidget", false);
-                }
-            }
-            catch { }
+            if (s < 86400) return string.Format("{0}h {1:00}m", (int)Math.Floor(s / 3600), (int)((s % 3600) / 60));
+            return string.Format("{0}d {1}h", (int)Math.Floor(s / 86400), (int)((s % 86400) / 3600));
         }
     }
 
@@ -77,10 +58,12 @@ namespace NetWidget
         }
     }
 
+    /// <summary>The desktop card. Owns the worker threads, the tray icon and the History window.</summary>
     public class MainWindow : Window
     {
         readonly Config cfg;
         readonly object gate = new object();
+        readonly bool showHistoryAtStart;
 
         // shared with worker threads
         volatile bool stop, runSpeedNow, runCheckNow, speedBusy;
@@ -89,24 +72,27 @@ namespace NetWidget
         volatile MetaInfo meta;
         volatile string speedNote, workerError;
         DateTime metaTime = DateTime.MinValue;
+        string lastMetaKey;
         long nextSpeedTicks = DateTime.Now.AddSeconds(5).Ticks;
         readonly List<HistoryPoint> history = new List<HistoryPoint>();
         int historyVersion, drawnVersion = -1;
         readonly Stats stats = new Stats();
+        EventWaitHandle showEvent;
 
         // ui
-        Border card; Ellipse statusDot; Canvas spark; Button settingsBtn;
+        Border card; Ellipse statusDot; Canvas spark; Button settingsBtn, historyBtn;
         TextBlock statusText, clockText, downText, upText, testText, pingText, jitterText, uptimeText, outagesText, ispText, ipText, footerText;
         DispatcherTimer timer;
         Forms.NotifyIcon tray;
-        Forms.ToolStripMenuItem trayPin, trayAuto;
-        MenuItem wpfPin, wpfAuto;
+        Forms.ToolStripMenuItem trayPin, trayAuto, trayDesk;
+        MenuItem wpfPin, wpfAuto, wpfDesk;
         readonly List<Tuple<object, string, int>> intervalItems = new List<Tuple<object, string, int>>();
         Dictionary<string, Brush> brush, brushDim;
         Dictionary<string, Drawing.Icon> icons;
         Brush sparkBar, sparkDim;
         string trayStatus = "";
         bool exiting;
+        HistoryWindow historyWindow;
 
         DateTime NextSpeedAt
         {
@@ -114,11 +100,12 @@ namespace NetWidget
             set { Interlocked.Exchange(ref nextSpeedTicks, value.Ticks); }
         }
 
-        public MainWindow()
+        public MainWindow(bool showHistory)
         {
+            showHistoryAtStart = showHistory;
             cfg = Config.Load();
 
-            Title = "NetWidget";
+            Title = "NetCoffee";
             Width = 280;
             SizeToContent = SizeToContent.Height;
             WindowStyle = WindowStyle.None;
@@ -132,13 +119,14 @@ namespace NetWidget
             UseLayoutRounding = true;
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
 
-            var root = (FrameworkElement)Util.LoadXaml("NetWidget.MainCard.xaml");
+            var root = (FrameworkElement)Util.LoadXaml("NetCoffee.MainCard.xaml");
             Content = root;
             card = (Border)root;
             statusDot = (Ellipse)root.FindName("StatusDot");
             statusText = (TextBlock)root.FindName("StatusText");
             clockText = (TextBlock)root.FindName("ClockText");
             settingsBtn = (Button)root.FindName("SettingsBtn");
+            historyBtn = (Button)root.FindName("HistoryBtn");
             downText = (TextBlock)root.FindName("DownText");
             upText = (TextBlock)root.FindName("UpText");
             spark = (Canvas)root.FindName("SparkCanvas");
@@ -178,18 +166,26 @@ namespace NetWidget
             BuildTray();
             BuildContextMenu();
             UpdateIntervalChecks();
-            UpdateAutostartChecks();
+            UpdateSetupChecks();
 
             MouseLeftButtonDown += (s, e) => { try { DragMove(); SavePosition(); } catch { } };
             settingsBtn.PreviewMouseLeftButtonDown += (s, e) => { e.Handled = true; ShowSettings(); };
+            historyBtn.PreviewMouseLeftButtonDown += (s, e) => { e.Handled = true; ShowHistory(); };
             Closing += (s, e) => Cleanup();
-            Loaded += (s, e) => MaybeAskAutostart();
+            Loaded += (s, e) => OnFirstShown();
 
             StartWorkers();
+            StartShowHistoryListener();
 
             timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             timer.Tick += (s, e) => { try { UpdateUi(); } catch (Exception ex) { footerText.Text = "UI error: " + ex.Message; } };
             timer.Start();
+        }
+
+        void OnFirstShown()
+        {
+            MaybeOfferSetup();
+            if (showHistoryAtStart && !exiting) ShowHistory();
         }
 
         // ------------------------------------------------------------------ placement
@@ -220,9 +216,25 @@ namespace NetWidget
         // ------------------------------------------------------------------ workers
         void StartWorkers()
         {
-            var t1 = new Thread(ConnLoop) { IsBackground = true, Name = "NetWidget.Conn" };
-            var t2 = new Thread(SpeedLoop) { IsBackground = true, Name = "NetWidget.Speed" };
-            t1.Start(); t2.Start();
+            new Thread(ConnLoop) { IsBackground = true, Name = "NetCoffee.Conn" }.Start();
+            new Thread(SpeedLoop) { IsBackground = true, Name = "NetCoffee.Speed" }.Start();
+        }
+
+        /// <summary>A second NetCoffee.exe (Desktop shortcut) signals this event instead of starting again.</summary>
+        void StartShowHistoryListener()
+        {
+            try
+            {
+                showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.ShowHistoryEvent);
+                new Thread(() =>
+                {
+                    while (!stop)
+                    {
+                        if (showEvent.WaitOne(500)) Dispatcher.BeginInvoke(new Action(() => { ShowHistory(); }));
+                    }
+                }) { IsBackground = true, Name = "NetCoffee.ShowHistory" }.Start();
+            }
+            catch { }
         }
 
         void ConnLoop()
@@ -274,6 +286,7 @@ namespace NetWidget
                 try
                 {
                     var c = conn;
+                    string status = c != null ? c.Status : "";
                     if (c != null && c.Status == "Offline")
                     {
                         speedNote = "Speed test skipped - offline";
@@ -284,7 +297,16 @@ namespace NetWidget
                         if ((DateTime.Now - metaTime).TotalMinutes >= 10)
                         {
                             var m = NetCore.GetMeta();
-                            if (m != null) { meta = m; metaTime = DateTime.Now; }
+                            if (m != null)
+                            {
+                                meta = m; metaTime = DateTime.Now;
+                                string key = m.Ip + "|" + m.Isp;
+                                if (cfg.LogToCsv && key != lastMetaKey)
+                                {
+                                    lastMetaKey = key;
+                                    NetCore.Log(Config.LogPath, "meta", status, null, null, null, null, "ip=" + m.Ip + ";isp=" + m.Isp + ";loc=" + m.Location);
+                                }
+                            }
                         }
                         var r = NetCore.SpeedTest(cfg.DownloadBytes, cfg.UploadBytes);
                         speed = r;
@@ -298,7 +320,11 @@ namespace NetWidget
                             Interlocked.Increment(ref historyVersion);
                         }
                         speedNote = r.Error != null ? "Speed test error: " + r.Error : null;
-                        if (cfg.LogToCsv) NetCore.Log(Config.LogPath, "speed", c != null ? c.Status : "", r.Latency, r.Jitter, r.Down, r.Up, r.Error);
+                        if (cfg.LogToCsv)
+                        {
+                            string note = r.Error != null ? r.Error : (r.Server == "Backup" ? "backup server" : "");
+                            NetCore.Log(Config.LogPath, "speed", status, r.Latency, r.Jitter, r.Down, r.Up, note);
+                        }
                     }
                 }
                 catch (Exception ex) { speedNote = "Speed test error: " + ex.Message; }
@@ -352,7 +378,7 @@ namespace NetWidget
             ispText.Text = (m != null && !string.IsNullOrEmpty(m.Isp)) ? m.Isp : "--";
             if (m != null && !string.IsNullOrEmpty(m.Ip))
             {
-                string loc = string.Join(", ", new[] { m.City, m.Country }.Where(x => !string.IsNullOrEmpty(x)));
+                string loc = m.Location;
                 ipText.Text = m.Ip + (loc.Length > 0 ? "   " + loc : "");
             }
             else ipText.Text = "--";
@@ -377,7 +403,7 @@ namespace NetWidget
             if (hv != drawnVersion) { DrawSpark(); drawnVersion = hv; }
 
             if (status != trayStatus) { tray.Icon = icons[status]; trayStatus = status; }
-            string tip = "NetWidget - " + status;
+            string tip = "NetCoffee - " + status;
             if (c != null && c.PingMs.HasValue) tip += " - " + c.PingMs.Value + " ms";
             if (sp != null && sp.Down.HasValue) tip += " - " + Util.FormatMbps(sp.Down) + "/" + Util.FormatMbps(sp.Up) + " Mbps";
             if (tip.Length > 63) tip = tip.Substring(0, 63);
@@ -415,11 +441,29 @@ namespace NetWidget
             stop = true;
             try { timer.Stop(); } catch { }
             SavePosition();
+            try { if (historyWindow != null) historyWindow.Close(); } catch { }
             try { tray.Visible = false; tray.Dispose(); } catch { }
+            try { if (showEvent != null) showEvent.Dispose(); } catch { }
         }
         void ExitWidget() { Cleanup(); try { Close(); } catch { } }
         void ToggleVisible() { if (IsVisible) Hide(); else { Show(); Activate(); } }
         void OpenFolder() { try { Process.Start("explorer.exe", "\"" + Config.DataDir + "\""); } catch { } }
+
+        public void ShowHistory()
+        {
+            if (exiting) return;
+            if (historyWindow == null)
+            {
+                historyWindow = new HistoryWindow(Icon);
+                historyWindow.Closed += (s, e) => { historyWindow = null; };
+                historyWindow.Show();
+            }
+            else
+            {
+                if (historyWindow.WindowState == WindowState.Minimized) historyWindow.WindowState = WindowState.Normal;
+                historyWindow.Activate();
+            }
+        }
 
         void ResetStats()
         {
@@ -453,35 +497,48 @@ namespace NetWidget
             wpfPin.IsChecked = cfg.Topmost;
         }
 
-        void UpdateAutostartChecks()
+        void UpdateSetupChecks()
         {
-            bool on = Util.IsAutostart();
-            trayAuto.Checked = on;
-            wpfAuto.IsChecked = on;
+            bool auto = Setup.IsAutostart(), desk = Setup.HasDesktopShortcut();
+            trayAuto.Checked = auto; wpfAuto.IsChecked = auto;
+            trayDesk.Checked = desk; wpfDesk.IsChecked = desk;
         }
 
-        void MaybeAskAutostart()
+        /// <summary>First run: offer to install (AppData copy + autostart + Desktop shortcut).</summary>
+        void MaybeOfferSetup()
         {
-            if (cfg.AskedAutostart) return;
-            cfg.AskedAutostart = true;
+            if (cfg.AskedSetup) return;
+            cfg.AskedSetup = true;
             cfg.Save();
-            if (Util.IsAutostart()) return;
+            if (Setup.IsAutostart() && Setup.HasDesktopShortcut()) return;
             var r = MessageBox.Show(this,
-                "Start NetWidget automatically when you sign in to Windows?\n\nYou can change this any time from the right-click menu or Settings.",
-                "NetWidget", MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (r == MessageBoxResult.Yes) Util.SetAutostart(true);
-            UpdateAutostartChecks();
+                "Set up NetCoffee on this PC?\n\n" +
+                "  -  start automatically when you sign in to Windows\n" +
+                "  -  shortcut on the Desktop that opens the History window\n\n" +
+                "NetCoffee will be copied to " + Config.DataDir + " so it keeps working even if you move or delete this file.\n" +
+                "You can change all of this later in Settings.",
+                "NetCoffee", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (r != MessageBoxResult.Yes) return;
+            string exe = Setup.InstallAll();
+            UpdateSetupChecks();
+            if (!Setup.IsInstalledCopy && string.Equals(exe, Setup.InstalledExe, StringComparison.OrdinalIgnoreCase))
+            {
+                // hand over to the installed copy
+                Program.RelaunchAfterExit = exe + (showHistoryAtStart ? " --history" : "");
+                ExitWidget();
+            }
         }
 
         void ShowSettings()
         {
-            var dlg = new SettingsWindow(cfg, this, Util.IsAutostart());
+            var dlg = new SettingsWindow(cfg, this, Setup.IsAutostart(), Setup.HasDesktopShortcut());
             dlg.ShowDialog();
             if (dlg.Saved)
             {
                 ApplyConfig();
-                if (dlg.AutostartWanted != Util.IsAutostart()) Util.SetAutostart(dlg.AutostartWanted);
-                UpdateAutostartChecks();
+                if (dlg.AutostartWanted != Setup.IsAutostart()) Setup.SetAutostart(dlg.AutostartWanted);
+                if (dlg.DesktopWanted != Setup.HasDesktopShortcut()) Setup.SetDesktopShortcut(dlg.DesktopWanted);
+                UpdateSetupChecks();
             }
         }
 
@@ -509,8 +566,10 @@ namespace NetWidget
 
         void BuildTray()
         {
-            tray = new Forms.NotifyIcon { Icon = icons["Unknown"], Text = "NetWidget", Visible = true };
+            tray = new Forms.NotifyIcon { Icon = icons["Unknown"], Text = "NetCoffee", Visible = true };
             var menu = new Forms.ContextMenuStrip();
+            var open = TrayItem(menu.Items, "Open History", ShowHistory, false);
+            open.Font = new Drawing.Font(open.Font, Drawing.FontStyle.Bold);
             TrayItem(menu.Items, "Show / hide widget", ToggleVisible, false);
             TrayItem(menu.Items, "Run speed test now", () => { runSpeedNow = true; }, false);
             TrayItem(menu.Items, "Check connection now", () => { runCheckNow = true; }, false);
@@ -531,14 +590,15 @@ namespace NetWidget
             }
             menu.Items.Add(checkSub);
             trayPin = TrayItem(menu.Items, "Keep on top of other windows", () => SetTopmost(!cfg.Topmost), true);
-            trayAuto = TrayItem(menu.Items, "Start with Windows", () => { Util.SetAutostart(!Util.IsAutostart()); UpdateAutostartChecks(); }, true);
+            trayAuto = TrayItem(menu.Items, "Start with Windows", () => { Setup.SetAutostart(!Setup.IsAutostart()); UpdateSetupChecks(); }, true);
+            trayDesk = TrayItem(menu.Items, "Desktop shortcut", () => { Setup.SetDesktopShortcut(!Setup.HasDesktopShortcut()); UpdateSetupChecks(); }, true);
             menu.Items.Add(new Forms.ToolStripSeparator());
-            TrayItem(menu.Items, "Reset statistics", ResetStats, false);
+            TrayItem(menu.Items, "Reset session statistics", ResetStats, false);
             TrayItem(menu.Items, "Open log / config folder", OpenFolder, false);
             menu.Items.Add(new Forms.ToolStripSeparator());
-            TrayItem(menu.Items, "Exit NetWidget", ExitWidget, false);
+            TrayItem(menu.Items, "Exit NetCoffee", ExitWidget, false);
             tray.ContextMenuStrip = menu;
-            tray.DoubleClick += (s, e) => ToggleVisible();
+            tray.DoubleClick += (s, e) => ShowHistory();
         }
 
         MenuItem WpfItem(ItemCollection into, string header, Action onClick, bool checkable)
@@ -552,6 +612,8 @@ namespace NetWidget
         void BuildContextMenu()
         {
             var cm = new ContextMenu();
+            var open = WpfItem(cm.Items, "Open History", ShowHistory, false);
+            open.FontWeight = FontWeights.SemiBold;
             WpfItem(cm.Items, "Run speed test now", () => { runSpeedNow = true; }, false);
             WpfItem(cm.Items, "Check connection now", () => { runCheckNow = true; }, false);
             cm.Items.Add(new Separator());
@@ -571,13 +633,14 @@ namespace NetWidget
             }
             cm.Items.Add(checkSub);
             wpfPin = WpfItem(cm.Items, "Keep on top of other windows", () => SetTopmost(!cfg.Topmost), true);
-            wpfAuto = WpfItem(cm.Items, "Start with Windows", () => { Util.SetAutostart(!Util.IsAutostart()); UpdateAutostartChecks(); }, true);
+            wpfAuto = WpfItem(cm.Items, "Start with Windows", () => { Setup.SetAutostart(!Setup.IsAutostart()); UpdateSetupChecks(); }, true);
+            wpfDesk = WpfItem(cm.Items, "Desktop shortcut", () => { Setup.SetDesktopShortcut(!Setup.HasDesktopShortcut()); UpdateSetupChecks(); }, true);
             cm.Items.Add(new Separator());
-            WpfItem(cm.Items, "Reset statistics", ResetStats, false);
+            WpfItem(cm.Items, "Reset session statistics", ResetStats, false);
             WpfItem(cm.Items, "Open log / config folder", OpenFolder, false);
             WpfItem(cm.Items, "Hide widget (tray icon stays)", Hide, false);
             cm.Items.Add(new Separator());
-            WpfItem(cm.Items, "Exit NetWidget", ExitWidget, false);
+            WpfItem(cm.Items, "Exit NetCoffee", ExitWidget, false);
             ContextMenu = cm;
         }
     }

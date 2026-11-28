@@ -29,7 +29,23 @@
       </StackPanel>
       <StackPanel Grid.Column="1" Orientation="Horizontal">
         <TextBlock x:Name="ClockText" Text="" Foreground="#8899A6" FontSize="11" VerticalAlignment="Center"/>
-        <Button x:Name="SettingsBtn" Content="&#x2699;" ToolTip="Settings (intervals, test size, opacity)" Margin="8,0,0,0" Padding="0"
+        <Button x:Name="HistoryBtn" Content="&#x2630;" ToolTip="Open History (speed, outages, IP changes)" Margin="8,0,0,0" Padding="0"
+                Width="22" Height="22" FontSize="13" Foreground="#8899A6" Background="Transparent" BorderThickness="0" Cursor="Hand">
+          <Button.Template>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="bg" CornerRadius="6" Background="Transparent">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="bg" Property="Background" Value="#22FFFFFF"/>
+                  <Setter Property="Foreground" Value="#FFFFFF"/>
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Button.Template>
+        </Button>
+        <Button x:Name="SettingsBtn" Content="&#x2699;" ToolTip="Settings (intervals, test size, opacity)" Margin="2,0,0,0" Padding="0"
                 Width="22" Height="22" FontSize="15" Foreground="#8899A6" Background="Transparent" BorderThickness="0" Cursor="Hand">
           <Button.Template>
             <ControlTemplate TargetType="Button">

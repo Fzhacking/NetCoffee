@@ -29,7 +29,7 @@
   </StackPanel>
   <TextBlock x:Name="UsageText" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
   <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,0"
-             Text="Cloudflare rate-limits very frequent tests (HTTP 429). When that happens NetWidget rests Cloudflare for 10 minutes and uses the backup server. Testing every 2-5 minutes avoids it."/>
+             Text="Cloudflare rate-limits very frequent tests (HTTP 429). When that happens NetCoffee rests Cloudflare for 10 minutes and uses the backup server. Testing every 2-5 minutes avoids it."/>
 
   <TextBlock Text="Appearance and startup" FontWeight="SemiBold" FontSize="13" Margin="0,16,0,0"/>
   <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
@@ -37,7 +37,8 @@
     <TextBlock x:Name="OpacityText" Margin="8,0,0,0" Width="36"/>
   </StackPanel>
   <CheckBox x:Name="TopmostBox" Content="Keep the widget on top of other windows"/>
-  <CheckBox x:Name="AutostartBox" Content="Start NetWidget when I sign in to Windows"/>
+  <CheckBox x:Name="AutostartBox" Content="Start NetCoffee when I sign in to Windows"/>
+  <CheckBox x:Name="DesktopBox" Content="Shortcut on the Desktop (opens the History window)"/>
   <CheckBox x:Name="LogBox" Content="Write every result to netwidget-log.csv"/>
 
   <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
