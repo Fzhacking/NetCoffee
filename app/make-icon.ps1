@@ -114,7 +114,8 @@ $entries = foreach ($s in $sizes) {
         New-Item -ItemType Directory -Force $PreviewDir | Out-Null
         $bmp.Save((Join-Path $PreviewDir "netcoffee-$s.png"), [System.Drawing.Imaging.ImageFormat]::Png)
     }
-    $bytes = if ($s -le 48) { Get-BmpEntry $bmp } else { Get-PngEntry $bmp }
+    # Explorer shows a blank icon for ICOs with PNG frames below 256 px, so only the 256 px frame is PNG
+    $bytes = if ($s -lt 256) { Get-BmpEntry $bmp } else { Get-PngEntry $bmp }
     $bmp.Dispose()
     @{ Size = $s; Bytes = $bytes }
 }
