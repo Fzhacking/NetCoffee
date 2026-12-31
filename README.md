@@ -6,16 +6,24 @@ timeline, every outage, every IP or ISP change.
 
 ## Download (for friends)
 
-Grab **NetCoffee.exe** from the latest release and run it:
+Grab **NetCoffee-Setup.exe** from the latest release and run it:
 <https://github.com/Fzhacking/NetCoffee/releases/latest>
 
-On first run it asks once: *Set up NetCoffee on this PC?* Yes copies it to `%LOCALAPPDATA%\NetCoffee`,
-starts it with Windows and puts a **NetCoffee** shortcut on the Desktop that opens the History
-window. Nothing else to install: it uses the .NET Framework already built into Windows 10/11 and is
-about 100 KB.
+Setup installs NetCoffee for your Windows account only, so it needs no administrator rights. It
+copies the app to `%LOCALAPPDATA%\NetCoffee`, adds Start menu and Desktop shortcuts, starts it with
+Windows (each optional) and lists it under *Settings > Apps > Installed apps*, where you can
+uninstall it. Running a newer Setup over an old install updates it and keeps your settings and
+history. Nothing else to install: it uses the .NET Framework already built into Windows 10/11.
+
+Silent install, for scripts: `NetCoffee-Setup.exe /S` (add `/nodesktop`, `/noautostart` or
+`/nolaunch` to skip a step). Uninstall: `Uninstall.exe /uninstall /S` in the install folder (add
+`/removedata` to delete settings and history too).
+
+Prefer no installer? **NetCoffee.exe** from the same release is portable: run it from anywhere and
+it offers the same setup once.
 
 Windows SmartScreen may warn about an unsigned app the first time: *More info* then *Run anyway*.
-All source is here and `app\build.ps1` rebuilds the identical exe.
+All source is here; `installer\build.ps1` rebuilds both exes.
 
 ## What it does
 
@@ -46,7 +54,7 @@ All source is here and `app\build.ps1` rebuilds the identical exe.
 |---|---|---|
 | Needs | Nothing (built-in .NET Framework) | Windows PowerShell 5.1 (built in) |
 | History window | Yes | No (same CSV log; open it in Excel, or run the exe to view it) |
-| Install | Run it, answer Yes | `Install-Startup.ps1` |
+| Install | `NetCoffee-Setup.exe`, or run the exe and answer Yes | `Install-Startup.ps1` |
 | Source | `app/` (C# / WPF) | `NetCoffee.ps1`, `NetCoffee.Core.ps1` |
 
 Both write the same settings file and log, so you can switch between them without losing anything.
@@ -59,7 +67,7 @@ No Visual Studio or .NET SDK needed. The C# compiler that ships with Windows doe
 powershell -NoProfile -ExecutionPolicy Bypass -File .\app\build.ps1
 ```
 
-Output: `app\dist\NetCoffee.exe`. `app\NetCoffee.csproj` is also provided for Visual Studio or
+Output: `app\dist\NetCoffee.exe`. To build the installer as well (`app\dist\NetCoffee-Setup.exe`, with the app embedded in it), run `installer\build.ps1` instead. `app\NetCoffee.csproj` is also provided for Visual Studio or
 `dotnet build`.
 
 Command-line switches: `NetCoffee.exe --history` opens the History window (what the Desktop shortcut
@@ -120,6 +128,7 @@ app/                  C# WPF edition
   build.ps1           builds dist/NetCoffee.exe with the in-box csc.exe
   make-icon.ps1       draws app.ico (coffee cup + wifi steam, 16-256 px) used by the exe, shortcut, title bar and tray
   NetCoffee.csproj    optional, for Visual Studio / dotnet build
+installer/            NetCoffee-Setup.exe: Installer.cs (install, update, uninstall) and its build.ps1
 NetCoffee.ps1         PowerShell edition: UI, tray icon, scheduling, settings
 NetCoffee.Core.ps1    PowerShell edition: ping, reachability, download, upload, ISP lookup, CSV log
 Start-NetCoffee.vbs   hidden launcher for the PowerShell edition
