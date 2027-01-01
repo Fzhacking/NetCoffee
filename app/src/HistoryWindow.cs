@@ -47,7 +47,7 @@ namespace NetCoffee
     /// <summary>The History app window: everything the widget has ever logged, filtered by range.</summary>
     public class HistoryWindow : Window
     {
-        const string TimeFmt = "yyyy-MM-dd HH:mm:ss";
+        const string TimeFmt = ReportBuilder.TimeFmt;
 
         int rangeDays;   // 0 = today, 7, 30, -1 = everything
         readonly Button[] rangeButtons;
@@ -60,6 +60,7 @@ namespace NetCoffee
         List<LogRow> all = new List<LogRow>();
         List<LogRow> checkRows = new List<LogRow>(), speedRows = new List<LogRow>();
         DateTime rangeStart, rangeEnd;
+        ReportData data;
 
         static readonly Brush HintBrush = Frozen("#8899A6"), GridBrush = Frozen("#2A3139"), DownBrush = Frozen("#4FA3FF"),
             UpBrush = Frozen("#3DDC84"), OnlineBrush = Frozen("#3DDC84"), LimitedBrush = Frozen("#FFB547"), OfflineBrush = Frozen("#FF5C5C"),
@@ -100,6 +101,7 @@ namespace NetCoffee
                 rangeButtons[i].Click += (s, e) => { rangeDays = d; Apply(); };
             }
             ((Button)root.FindName("RefreshBtn")).Click += (s, e) => Reload();
+            ((Button)root.FindName("PdfBtn")).Click += (s, e) => ExportPdf();
             ((Button)root.FindName("OpenCsvBtn")).Click += (s, e) => { try { if (File.Exists(Config.LogPath)) Process.Start(Config.LogPath); } catch { } };
             ((Button)root.FindName("OpenFolderBtn")).Click += (s, e) => { try { Process.Start("explorer.exe", "\"" + Config.DataDir + "\""); } catch { } };
 
@@ -124,80 +126,13 @@ namespace NetCoffee
             int[] days = { 0, 7, 30, -1 };
             for (int i = 0; i < rangeButtons.Length; i++) rangeButtons[i].Tag = days[i] == rangeDays ? "active" : null;
 
-            DateTime now = DateTime.Now;
-            rangeEnd = now;
-            if (rangeDays == 0) rangeStart = now.Date;
-            else if (rangeDays > 0) rangeStart = now.AddDays(-rangeDays);
-            else rangeStart = all.Count > 0 ? all.Min(r => r.Time) : now.Date;
+            data = ReportBuilder.Build(all, rangeDays, DateTime.Now);
+            rangeStart = data.RangeStart; rangeEnd = data.RangeEnd;
+            checkRows = data.Checks; speedRows = data.Speed;
+            var outages = data.Outages; var ipRows = data.Ips;
 
-            var rows = all.Where(r => r.Time >= rangeStart && r.Time <= rangeEnd).OrderBy(r => r.Time).ToList();
-            checkRows = rows.Where(r => r.Type == "check").ToList();
-            speedRows = rows.Where(r => r.Type == "speed").ToList();
-            var okSpeed = speedRows.Where(r => r.Down.HasValue).ToList();
-            var failedSpeed = speedRows.Count - okSpeed.Count;
-
-            // outages: a run of non-Online checks, ended by the next Online check
-            var outages = new List<OutageRow>();
-            double downtime = 0;
-            DateTime? start = null; int failed = 0; bool anyOffline = false;
-            foreach (var c in checkRows)
-            {
-                if (c.Status != "Online")
-                {
-                    if (!start.HasValue) { start = c.Time; failed = 0; anyOffline = false; }
-                    failed++;
-                    if (c.Status == "Offline") anyOffline = true;
-                }
-                else if (start.HasValue)
-                {
-                    double sec = (c.Time - start.Value).TotalSeconds;
-                    downtime += sec;
-                    outages.Add(new OutageRow { Started = start.Value.ToString(TimeFmt), Ended = c.Time.ToString(TimeFmt), Duration = Util.FormatDuration(sec), Worst = anyOffline ? "Offline" : "Limited", FailedChecks = failed });
-                    start = null;
-                }
-            }
-            if (start.HasValue)
-            {
-                double sec = (now - start.Value).TotalSeconds;
-                downtime += sec;
-                outages.Add(new OutageRow { Started = start.Value.ToString(TimeFmt), Ended = "ongoing", Duration = Util.FormatDuration(sec), Worst = anyOffline ? "Offline" : "Limited", FailedChecks = failed });
-            }
-
-            // IP / ISP changes (consecutive duplicates collapsed)
-            var ipRows = new List<IpRow>();
-            string lastKey = null;
-            foreach (var m in rows.Where(r => r.Type == "meta"))
-            {
-                var d = LogReader.ParseMeta(m.Note);
-                string ip = Get(d, "ip"), isp = Get(d, "isp"), loc = Get(d, "loc");
-                string key = ip + "|" + isp;
-                if (key == lastKey) continue;
-                lastKey = key;
-                ipRows.Add(new IpRow { Since = m.Time.ToString(TimeFmt), Ip = ip, Isp = isp, Location = loc });
-            }
-            var lastMeta = all.Where(r => r.Type == "meta").OrderBy(r => r.Time).LastOrDefault();
-            var lastMetaD = lastMeta != null ? LogReader.ParseMeta(lastMeta.Note) : new Dictionary<string, string>();
-
-            // tiles
             tiles.Children.Clear();
-            int checks = checkRows.Count, online = checkRows.Count(c => c.Status == "Online");
-            var pings = checkRows.Where(c => c.Ping.HasValue).Select(c => c.Ping.Value).ToList();
-            var jitters = okSpeed.Where(s => s.Jitter.HasValue).Select(s => s.Jitter.Value).ToList();
-            double uptime = checks > 0 ? 100.0 * online / checks : 0;
-            AddTile("UPTIME", checks > 0 ? uptime.ToString("N1") + "%" : "--", checks.ToString("N0") + " checks",
-                checks == 0 ? HintBrush : uptime >= 99 ? OnlineBrush : uptime >= 95 ? LimitedBrush : OfflineBrush);
-            AddTile("OUTAGES", outages.Count.ToString(), downtime > 0 ? Util.FormatDuration(downtime) + " offline" : "no downtime",
-                outages.Count == 0 ? OnlineBrush : OfflineBrush);
-            AddTile("DOWNLOAD", okSpeed.Count > 0 ? Util.FormatMbps(okSpeed.Average(s => s.Down.Value)) + " Mbps" : "--",
-                okSpeed.Count > 0 ? "min " + Util.FormatMbps(okSpeed.Min(s => s.Down.Value)) + "  max " + Util.FormatMbps(okSpeed.Max(s => s.Down.Value)) : "no tests", DownBrush);
-            var okUp = okSpeed.Where(s => s.Up.HasValue).ToList();
-            AddTile("UPLOAD", okUp.Count > 0 ? Util.FormatMbps(okUp.Average(s => s.Up.Value)) + " Mbps" : "--",
-                okUp.Count > 0 ? "min " + Util.FormatMbps(okUp.Min(s => s.Up.Value)) + "  max " + Util.FormatMbps(okUp.Max(s => s.Up.Value)) : "no tests", UpBrush);
-            AddTile("PING", pings.Count > 0 ? pings.Average().ToString("0") + " ms" : "--",
-                (pings.Count > 0 ? "max " + pings.Max().ToString("0") + " ms" : "") + (jitters.Count > 0 ? "   jitter " + jitters.Average().ToString("0.#") + " ms" : ""), TextBrush);
-            AddTile("SPEED TESTS", okSpeed.Count.ToString("N0"), failedSpeed > 0 ? failedSpeed + " failed" : "none failed", TextBrush);
-            AddTile("PUBLIC IP", Get(lastMetaD, "ip").Length > 0 ? Get(lastMetaD, "ip") : "--",
-                Get(lastMetaD, "isp").Length > 0 ? Get(lastMetaD, "isp") : "(appears after the first speed test)", TextBrush);
+            foreach (var t in data.Tiles) AddTile(t.Label, t.Value, t.Sub, ToneBrush(t.Tone));
             tiles.Columns = tiles.Children.Count;
 
             // grids, newest first
@@ -210,12 +145,63 @@ namespace NetCoffee
             checkGrid.ItemsSource = checkRows.AsEnumerable().Reverse().Select(c => new CheckRow { Time = c.Time.ToString(TimeFmt), Status = c.Status, Ping = c.Ping }).ToList();
 
             string fmt = RangeFormat();
-            rangeInfo.Text = string.Format("{0}  to  {1}   -   {2:N0} log rows", rangeStart.ToString(fmt), rangeEnd.ToString(fmt), rows.Count);
+            rangeInfo.Text = string.Format("{0}  to  {1}   -   {2:N0} log rows", rangeStart.ToString(fmt), rangeEnd.ToString(fmt), data.LogRowCount);
             DrawChart();
             DrawTimeline();
         }
 
-        static string Get(Dictionary<string, string> d, string k) { string v; return d.TryGetValue(k, out v) ? v : ""; }
+        static Brush ToneBrush(string tone)
+        {
+            switch (tone)
+            {
+                case "good": case "up": return OnlineBrush;
+                case "warn": return LimitedBrush;
+                case "bad": return OfflineBrush;
+                case "down": return DownBrush;
+                case "hint": return HintBrush;
+                default: return TextBrush;
+            }
+        }
+
+        // ------------------------------------------------------------------ PDF report
+        void ExportPdf()
+        {
+            Reload();   // export what the log holds right now, for the range that is selected
+            if (data == null) return;
+            var dlg = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "Save NetCoffee report (" + data.RangeName + ")", Filter = "PDF document (*.pdf)|*.pdf",
+                FileName = PdfReport.DefaultFileName(data), DefaultExt = ".pdf", AddExtension = true, OverwritePrompt = true
+            };
+            if (dlg.ShowDialog(this) != true) return;
+
+            bool allChecks = true;
+            if (data.Checks.Count > 2000)
+            {
+                int pages = (int)Math.Ceiling(data.Checks.Count / (double)PdfReport.ChecksPerPage);
+                var answer = MessageBox.Show(this, string.Format(
+                    "This range holds {0:N0} connectivity checks.\n\nYes: list every single check (about {1:N0} pages).\nNo: summarise them as online / offline periods (much shorter).\n\nEverything else is included in full either way.",
+                    data.Checks.Count, pages), "NetCoffee - Download PDF", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+                if (answer == MessageBoxResult.Cancel) return;
+                allChecks = answer == MessageBoxResult.Yes;
+            }
+            try
+            {
+                System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
+                PdfReport.Write(dlg.FileName, data, allChecks);
+            }
+            catch (Exception ex)
+            {
+                System.Windows.Input.Mouse.OverrideCursor = null;
+                MessageBox.Show(this, "Could not save the PDF:\n\n" + ex.Message, "NetCoffee", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+            finally { System.Windows.Input.Mouse.OverrideCursor = null; }
+            if (MessageBox.Show(this, "Saved " + dlg.FileName + "\n\nOpen it now?", "NetCoffee - Download PDF", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+            {
+                try { Process.Start(dlg.FileName); } catch { }
+            }
+        }
 
         string RangeFormat() { return (rangeEnd - rangeStart).TotalHours <= 36 ? "HH:mm" : "dd MMM HH:mm"; }
 
@@ -231,15 +217,6 @@ namespace NetCoffee
         }
 
         // ------------------------------------------------------------------ speed chart
-        static double NiceMax(double v)
-        {
-            if (v <= 0) return 10;
-            double mag = Math.Pow(10, Math.Floor(Math.Log10(v)));
-            double n = v / mag;
-            double step = n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10;
-            return step * mag;
-        }
-
         void DrawChart()
         {
             chart.Children.Clear();
@@ -247,7 +224,7 @@ namespace NetCoffee
             if (W < 60 || H < 40) return;
             const double L = 44, R = 12, T = 8, B = 22;
             var pts = speedRows.Where(r => r.Down.HasValue).ToList();
-            double maxV = NiceMax(pts.Count > 0 ? pts.Max(p => Math.Max(p.Down ?? 0, p.Up ?? 0)) : 100);
+            double maxV = ReportBuilder.NiceMax(pts.Count > 0 ? pts.Max(p => Math.Max(p.Down ?? 0, p.Up ?? 0)) : 100);
             long x0 = rangeStart.Ticks, x1 = rangeEnd.Ticks;
             if (x1 <= x0) x1 = x0 + TimeSpan.TicksPerMinute;
             Func<DateTime, double> X = t => L + (double)(t.Ticks - x0) / (x1 - x0) * (W - L - R);
@@ -342,19 +319,8 @@ namespace NetCoffee
             long x0 = rangeStart.Ticks, x1 = rangeEnd.Ticks;
             if (x1 <= x0) x1 = x0 + TimeSpan.TicksPerMinute;
             int buckets = Math.Max(1, (int)W);
-            // worst status per pixel bucket: 0 none, 1 online, 2 limited, 3 offline
-            var level = new int[buckets];
+            var level = ReportBuilder.TimelineLevels(checkRows, rangeStart, rangeEnd, buckets);
             var ticksPerBucket = (double)(x1 - x0) / buckets;
-            for (int i = 0; i < checkRows.Count; i++)
-            {
-                var c = checkRows[i];
-                int lv = c.Status == "Online" ? 1 : c.Status == "Limited" ? 2 : 3;
-                long segEnd = i + 1 < checkRows.Count ? checkRows[i + 1].Time.Ticks : Math.Min(x1, c.Time.Ticks + TimeSpan.TicksPerMinute * 5);
-                segEnd = Math.Min(segEnd, c.Time.Ticks + TimeSpan.TicksPerMinute * 5);   // longer gaps stay grey
-                int b0 = (int)((c.Time.Ticks - x0) / ticksPerBucket), b1 = (int)((segEnd - x0) / ticksPerBucket);
-                b0 = Math.Max(0, Math.Min(buckets - 1, b0)); b1 = Math.Max(b0, Math.Min(buckets - 1, b1));
-                for (int b = b0; b <= b1; b++) if (lv > level[b]) level[b] = lv;
-            }
             int runStart = 0;
             for (int b = 1; b <= buckets; b++)
             {

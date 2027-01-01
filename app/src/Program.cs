@@ -10,8 +10,8 @@ using System.Windows;
 [assembly: AssemblyDescription("Always-on internet connection and speed monitor with history, for the Windows desktop")]
 [assembly: AssemblyProduct("NetCoffee")]
 [assembly: AssemblyCopyright("MIT License")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 [assembly: ComVisible(false)]
 
 namespace NetCoffee
@@ -29,6 +29,9 @@ namespace NetCoffee
         {
             bool showHistory = args.Any(a => a.Equals("--history", StringComparison.OrdinalIgnoreCase));
             bool setup = args.Any(a => a.Equals("--setup", StringComparison.OrdinalIgnoreCase));
+
+            // Export the log as a PDF report and exit; works whether or not NetCoffee is already running.
+            if (args.Any(a => a.Equals("--pdf", StringComparison.OrdinalIgnoreCase))) return PdfReport.RunCli(args);
 
             if (setup)
             {

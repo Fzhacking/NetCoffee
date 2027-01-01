@@ -102,6 +102,7 @@
     <DockPanel>
       <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
         <Button x:Name="RefreshBtn" Content="Refresh"/>
+        <Button x:Name="PdfBtn" Content="Download PDF" ToolTip="Save a PDF report of the selected range: summary, charts and every table"/>
         <Button x:Name="OpenCsvBtn" Content="Open CSV"/>
         <Button x:Name="OpenFolderBtn" Content="Data folder" Margin="0"/>
       </StackPanel>

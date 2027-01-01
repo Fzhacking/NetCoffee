@@ -52,6 +52,10 @@ All source is here; `installer\build.ps1` rebuilds both exes.
   outages and total downtime, average/min/max download and upload, ping, test count, current IP),
   a speed chart, an online/offline timeline, and tabs listing every speed test, every outage with
   its duration, every IP / ISP change and every connectivity check. *Open CSV* opens the raw log.
+- **Download PDF** (button in the History window): saves a report of the selected range (pick *All*
+  for everything): the summary, the speed chart, the online/offline timeline and every outage, IP / ISP
+  change, speed test and connectivity check. For long ranges it asks whether to list every check or
+  summarise them as online / offline periods.
 - **Tray icon** coloured by status (green / amber / red). Right-click the card or the tray icon for
   the menu.
 - **Settings** (gear icon or menu): check interval, speed test interval with presets
@@ -83,7 +87,9 @@ Output: `app\dist\NetCoffee.exe`. To build the installer as well (`app\dist\NetC
 
 Command-line switches: `NetCoffee.exe --history` opens the History window (what the Desktop shortcut
 does; if NetCoffee is already running it just brings History up). `NetCoffee.exe --setup` does the
-first-run setup silently.
+first-run setup silently. `NetCoffee.exe --pdf report.pdf all` writes the PDF report without opening
+anything (`today`, `7`, `30` or `all`; add `--summary` to collapse the connectivity checks into periods;
+with no file name it goes to Documents).
 
 ## PowerShell edition
 
