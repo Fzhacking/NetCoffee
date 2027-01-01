@@ -4,6 +4,17 @@ Always-on internet monitor for the Windows desktop. A small card shows live stat
 stats; the **History** window shows everything it has ever recorded: speed over time, online/offline
 timeline, every outage, every IP or ISP change.
 
+## How it works
+
+<p align="center">
+  <img src="docs/how-it-works.svg" width="100%" alt="Animation of how NetCoffee works: every 30 seconds it pings 1.1.1.1 and 8.8.8.8 and runs an HTTP probe, every 60 seconds it runs a speed test against Cloudflare, it detects and times outages, and it appends every result to a CSV log that the History window turns into charts.">
+</p>
+
+1. **Check**: every 30 s, a ping (with a TCP fallback) and an HTTP probe decide ONLINE, LIMITED or OFFLINE.
+2. **Measure**: every 60 s, a speed test records download, upload, ping and jitter.
+3. **Catch**: when the line drops, the card turns red, times the outage and counts it.
+4. **Remember**: every result is appended to a CSV log, and the History window turns it into charts.
+
 ## Download (for friends)
 
 Grab **NetCoffee-Setup.exe** from the latest release and run it:
